@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 2.2.2](#to-222)
 - [To 2.2.1](#to-221)
 - [To 2.2.0](#to-220)
 - [To 2.1.1](#to-211)
@@ -130,6 +131,14 @@
   - [Public links](#public-links)
 
 ## Unreleased
+
+## To 2.2.2
+
+From **2.2.1**:
+
+```bash
+composer update nowo-tech/yopass-bundle
+```
 
 ## To 2.2.1
 
