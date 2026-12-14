@@ -21,6 +21,8 @@ use Nowo\TransactionContract\TransientStorageFailure;
 use Nowo\TransactionDoctrine\ConflictCode;
 use Nowo\TransactionDoctrine\WriteUnit\CommitLedger;
 use Nowo\TransactionDoctrine\WriteUnit\Dbal\CommitTrackingMiddleware;
+use Nowo\YopassBundle\Controller\PublicShareController;
+use Nowo\YopassBundle\Controller\ShareManageController;
 use Nowo\YopassBundle\Creator\CreatorClassPolicy;
 use Nowo\YopassBundle\Creator\CreatorMapping;
 use Nowo\YopassBundle\Creator\DoctrineCreatorReferenceResolver;
@@ -259,7 +261,7 @@ final class ConcurrencyDatabaseTest extends TestCase
 
         self::assertSame([1, 0], $this->reads($id), 'A\'s read is stored, B\'s raise is not');
         $request = Request::create('/tools/yopass/' . $id . '/extend', 'POST');
-        $request->attributes->set('_controller', 'Nowo\\YopassBundle\\Controller\\ShareManageController::extend');
+        $request->attributes->set('_controller', ShareManageController::class . '::extend');
         $event = new ExceptionEvent($this->createStub(HttpKernelInterface::class), $request, HttpKernelInterface::MAIN_REQUEST, $failure);
         (new YopassConflictListener())->onException($event);
         self::assertSame(ConflictCode::RETRY_SAFE, $event->getResponse()?->headers->get('X-Conflict-Code'));
@@ -452,7 +454,7 @@ final class ConcurrencyDatabaseTest extends TestCase
     private function consumeRequest(): Request
     {
         $request = Request::create('/share/x/consume', 'POST');
-        $request->attributes->set('_controller', 'Nowo\\YopassBundle\\Controller\\PublicShareController::consume');
+        $request->attributes->set('_controller', PublicShareController::class . '::consume');
 
         return $request;
     }
