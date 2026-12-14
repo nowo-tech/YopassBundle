@@ -17,6 +17,8 @@ use Nowo\TransactionDoctrine\TransientFailureKind;
 use Nowo\TransactionDoctrine\WriteUnit\CommitLedger;
 use Nowo\TransactionDoctrine\WriteUnit\CommitMark;
 use Nowo\TransactionDoctrine\WriteUnit\ConcurrencyConflict;
+use Nowo\YopassBundle\Controller\PublicShareController;
+use Nowo\YopassBundle\Controller\ShareManageController;
 use Nowo\YopassBundle\EventListener\YopassConflictListener;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -38,13 +40,13 @@ use const JSON_THROW_ON_ERROR;
 #[CoversClass(YopassConflictListener::class)]
 final class YopassConflictListenerTest extends TestCase
 {
-    private const CONSUME = 'Nowo\\YopassBundle\\Controller\\PublicShareController::consume';
+    private const CONSUME = PublicShareController::class . '::consume';
 
-    private const REVOKE = 'Nowo\\YopassBundle\\Controller\\ShareManageController::revoke';
+    private const REVOKE = ShareManageController::class . '::revoke';
 
-    private const EXTEND = 'Nowo\\YopassBundle\\Controller\\ShareManageController::extend';
+    private const EXTEND = ShareManageController::class . '::extend';
 
-    private const CREATE = 'Nowo\\YopassBundle\\Controller\\ShareManageController::create';
+    private const CREATE = ShareManageController::class . '::create';
 
     /**
      * @return iterable<string, array{0: Throwable}>
