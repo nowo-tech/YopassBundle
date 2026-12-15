@@ -61,6 +61,8 @@ final class SecretMaterialSourceScanTest extends TestCase
         'Doctrine/ExactCollation.php',
         // 2.1.0: the event name and the exception class of a failing listener, or a count of dropped events: no share data.
         'Doctrine/HostCommitEventRelay.php',
+        // 2.3 (REQ-RUNTIME-004): warns with the exception class of an unreadable settings store only: no setting value, no share data.
+        'Settings/InstanceSettingsYopassConfigProvider.php',
         // TreeBuilder ->info() node descriptions, not a logger.
         'DependencyInjection/Configuration.php',
     ];

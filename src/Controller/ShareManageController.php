@@ -32,6 +32,7 @@ use Nowo\YopassBundle\Service\ShareListRouteResolver;
 use Nowo\YopassBundle\Service\ShareRetentionPurger;
 use Nowo\YopassBundle\Service\ShareRetriever;
 use Nowo\YopassBundle\Service\ShareRevoker;
+use Nowo\YopassBundle\Settings\YopassConfigProviderInterface;
 use Nowo\YopassBundle\Ui\YopassPageFactory;
 use Nowo\YopassBundle\YopassBundle;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -98,6 +99,8 @@ final class ShareManageController extends AbstractController
      *     allow_embed_in_url: bool,
      *     show_remember_notice: bool
      * } $sharingOptions
+     * @param YopassConfigProviderInterface|null $settings 2.3 (REQ-RUNTIME-004): asked on every request for a list page size
+     *                                                     override; null = shares.list_page_size only
      */
     public function __construct(
         YopassAccessPolicyInterface $accessChecker,
@@ -125,6 +128,7 @@ final class ShareManageController extends AbstractController
         private readonly string $createMode = 'page',
         ?ShareListRouteResolver $listRoutes = null,
         ?YopassAccessDecider $access = null,
+        private readonly ?YopassConfigProviderInterface $settings = null,
     ) {
         $this->access       = $access ?? new YopassAccessDecider($accessChecker);
         $this->shareDeleter = $shareDeleter ?? new ShareDeleter($shareRepository);
@@ -148,7 +152,7 @@ final class ShareManageController extends AbstractController
         $listHref                              = $this->generateUrl($listRoute->name, $listRoute->params);
         [$filtersForm, $filters, $filterQuery] = $this->buildFilters($user, $request, $listHref);
 
-        $pageSize   = (int) ($this->shareOptions['list_page_size'] ?? 0);
+        $pageSize   = $this->settings?->current()->listPageSize ?? (int) ($this->shareOptions['list_page_size'] ?? 0);
         $page       = max(1, $request->query->getInt('page', 1));
         $list       = $this->shareLister->list($user, $pageSize, $page, $filters);
         $shares     = $list['shares'];

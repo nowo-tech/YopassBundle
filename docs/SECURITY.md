@@ -6,6 +6,7 @@
 - [Threats and mitigations](#threats-and-mitigations)
 - [E2E encryption model](#e2e-encryption-model)
 - [Logging and observability (REQ-OBS-001)](#logging-and-observability-req-obs-001)
+- [Runtime settings (2.3.0, REQ-RUNTIME-004)](#runtime-settings-230-req-runtime-004)
 - [Dependencies](#dependencies)
 - [AI security audit (REQ-SEC-004)](#ai-security-audit-req-sec-004)
 - [Reporting](#reporting)
@@ -79,6 +80,10 @@ only (ids, creator, dates, counters, payload kind): never ciphertext, keys, pass
 | Rate-limit warnings: action name, limit/interval, **hashed** client IP | Raw IP in application logs (hash only); never keys or ciphertext |
 
 The access log stores the **raw** client IP and user agent. Disable `access_log` if that conflicts with your privacy policy. Links built by the bundle keep keys in the URL fragment, so keys never appear in access logs; old `?decrypt_key=` links are redirected before the router logs them, but the web server / proxy may log their first request.
+
+## Runtime settings (2.3.0, REQ-RUNTIME-004)
+
+Only `shares.list_page_size` (shares per page in the manage list) may come from the database (opt-in `runtime_settings.source: instance_settings`, or a host provider). It is a display value, not a secret, a security control or an outbound endpoint, and `YopassConfig` clamps it to 1..500, so a stored value can change a page size and nothing else (a stored `0` becomes `1`: it can never switch pagination off). Env-only, never from the database: every other key of the configuration, in particular resource limits and rate limits, access and tenancy controls, encryption and retention settings, wiring and UI values. A store error is logged with the exception class only and the configured value applies.
 
 ## Dependencies
 

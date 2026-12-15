@@ -162,3 +162,8 @@ yopass:
         invalid_key: Falscher Schlüssel oder falsches Passwort.
         conflict: "Das Geheimnis ist gerade belegt; es wurde nicht geöffnet. Versuche es gleich noch einmal."
         conflict_committed: "Dieser Link wurde möglicherweise gerade geöffnet. Lade die Seite neu, um zu sehen, ob er noch verfügbar ist."
+settings:
+    yopass:
+        label: "Yopass-Einstellungen"
+        intro: "Wie viele Freigaben die Verwaltungsliste pro Seite zeigt. Leer lassen, um den konfigurierten Wert zu verwenden."
+        list_page_size: "Freigaben pro Seite (1–500)"

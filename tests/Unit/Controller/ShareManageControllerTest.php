@@ -37,9 +37,12 @@ use Nowo\YopassBundle\Service\ShareListRouteResolver;
 use Nowo\YopassBundle\Service\ShareRetentionPurger;
 use Nowo\YopassBundle\Service\ShareRetriever;
 use Nowo\YopassBundle\Service\ShareRevoker;
+use Nowo\YopassBundle\Settings\YopassConfig;
+use Nowo\YopassBundle\Settings\YopassConfigProviderInterface;
 use Nowo\YopassBundle\Tests\Stub\TestUser;
 use Nowo\YopassBundle\Tests\Support\ControllerContainerBuilder;
 use Nowo\YopassBundle\Tests\Support\DefaultShareOptions;
+use Nowo\YopassBundle\Tests\Support\MutableYopassConfigProvider;
 use Nowo\YopassBundle\Tests\Support\SecretCapturingLogger;
 use Nowo\YopassBundle\Ui\ListRoute;
 use Nowo\YopassBundle\Ui\ShareListColumn;
@@ -144,6 +147,51 @@ final class ShareManageControllerTest extends TestCase
         self::assertSame('/generated/demo_home', $page->header->back?->href);
         self::assertCount(1, $page->header->actions);
         self::assertArrayNotHasKey('nowo_yopass_legacy_layout', $twig->captured);
+    }
+
+    public function testIndexAsksTheSettingsPortOnEveryRequestWithoutARebuild(): void
+    {
+        $user  = new TestUser();
+        $share = new SecureShare('00000000-0000-4000-8000-000000000001', $user);
+        $share->setCiphertext('x')->setExpiresAt(new DateTimeImmutable('+1 hour'))->setMaxReads(1);
+
+        $shareRepository = $this->createMock(ShareRepositoryInterface::class);
+        $shareRepository->method('countByCreator')->willReturn(45);
+        $shareRepository->method('findByCreatorPaginated')->willReturn([$share]);
+
+        $twig = new class {
+            /** @var array<string, mixed> */
+            public array $captured = [];
+
+            /** @param array<string, mixed> $context */
+            public function render(string $name, array $context = []): string
+            {
+                $this->captured = $context;
+
+                return $name;
+            }
+        };
+        $provider   = new MutableYopassConfigProvider();
+        $controller = $this->controller(accessChecker: $this->accessChecker(), shareRepository: $shareRepository, settings: $provider);
+        ControllerContainerBuilder::bind($controller, $user, ['twig' => $twig]);
+
+        $pages = static function () use ($controller, $twig): int {
+            $controller->index(Request::create('/tools/yopass'));
+            $page = $twig->captured['page'];
+            self::assertInstanceOf(ListPage::class, $page);
+
+            return $page->pagination?->totalPages ?? 1;
+        };
+
+        // No override: the configured 20 per page (45 shares = 3 pages).
+        self::assertSame(3, $pages());
+        // A value saved in the store applies to the next request of the same, still-alive controller.
+        $provider->config = new YopassConfig(10);
+        self::assertSame(5, $pages());
+        $provider->config = new YopassConfig(500);
+        self::assertSame(1, $pages());
+        $provider->config = new YopassConfig();
+        self::assertSame(3, $pages());
     }
 
     public function testIndexNeverPurgesOnGet(): void
@@ -1463,6 +1511,7 @@ final class ShareManageControllerTest extends TestCase
         string $createMode = 'page',
         ?ShareRevoker $shareRevoker = null,
         ?ShareListRouteResolver $listRoutes = null,
+        ?YopassConfigProviderInterface $settings = null,
     ): ShareManageController {
         $translator = $this->createMock(TranslatorInterface::class);
         $translator->method('trans')->willReturnArgument(0);
@@ -1511,6 +1560,7 @@ final class ShareManageControllerTest extends TestCase
             $eventDispatcher,
             $createMode,
             $listRoutes,
+            settings: $settings,
         );
     }
 

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Nowo\YopassBundle\DependencyInjection;
 
+use Nowo\InstanceSettingsBundle\NowoInstanceSettingsBundle;
+use Nowo\InstanceSettingsBundle\Settings\InstanceSettingsInterface;
 use Nowo\TransactionDoctrine\Symfony\Conflict\ConflictResponsePolicy;
 use Nowo\TransactionDoctrine\WriteUnit\CommitLedger;
 use Nowo\TransactionDoctrine\WriteUnit\Dbal\CommitTrackingMiddleware;
@@ -42,6 +44,10 @@ use Nowo\YopassBundle\Service\ShareDeleter;
 use Nowo\YopassBundle\Service\ShareExtender;
 use Nowo\YopassBundle\Service\ShareRetentionPurger;
 use Nowo\YopassBundle\Service\ShareRevoker;
+use Nowo\YopassBundle\Settings\ConfiguredYopassConfigProvider;
+use Nowo\YopassBundle\Settings\InstanceSettingsYopassConfigProvider;
+use Nowo\YopassBundle\Settings\YopassConfigProviderInterface;
+use Nowo\YopassBundle\Settings\YopassRuntimeSettingsSection;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\Config\Definition\Processor;
@@ -61,6 +67,7 @@ use function array_key_exists;
 use function array_unique;
 use function array_values;
 use function in_array;
+use function interface_exists;
 use function is_array;
 use function is_string;
 use function rtrim;
@@ -107,6 +114,14 @@ final class YopassExtension extends Extension implements PrependExtensionInterfa
 
     /** 1.22.0: the boundary subscriber that drops the private document manager (MongoDB ODM driver). */
     public const PRIVATE_DOCUMENT_MANAGER_BOUNDARIES = 'nowo_yopass.private_document_manager.boundaries';
+
+    /**
+     * @param string $instanceSettingsInterface InstanceSettings interface to probe (tests pass another one)
+     */
+    public function __construct(
+        private readonly string $instanceSettingsInterface = InstanceSettingsInterface::class,
+    ) {
+    }
 
     /**
      * Loads the bundle configuration and registers the bundle services.
@@ -212,8 +227,32 @@ final class YopassExtension extends Extension implements PrependExtensionInterfa
                 ->setArgument('$access', new Reference(YopassAccessDecider::class));
         }
 
+        $this->registerConfigProvider($container, $config['runtime_settings']['source']);
         $this->registerFileHandler($container, $config['file_handler'] ?? null);
         $this->registerHostCommitEvents($container, $driver, (bool) $config['events']['after_host_commit']);
+    }
+
+    /**
+     * 2.3 (REQ-RUNTIME-004): the settings port. {@see ConfiguredYopassConfigProvider} overrides nothing; with
+     * `runtime_settings.source: instance_settings` the Instance Settings provider and its `yopass` section are
+     * registered instead. The alias is set here, so a host alias in its own services wins.
+     */
+    private function registerConfigProvider(ContainerBuilder $container, string $source): void
+    {
+        $container->setDefinition(ConfiguredYopassConfigProvider::class, new Definition(ConfiguredYopassConfigProvider::class));
+        $default = ConfiguredYopassConfigProvider::class;
+        if ($source === 'instance_settings') {
+            if (!interface_exists($this->instanceSettingsInterface)) {
+                throw new InvalidConfigurationException('nowo_yopass.runtime_settings.source is "instance_settings", but nowo-tech/instance-settings-bundle is not installed. Install and enable it, or use source "config".');
+            }
+            $container->setDefinition(InstanceSettingsYopassConfigProvider::class, new Definition(InstanceSettingsYopassConfigProvider::class, [
+                new Reference(InstanceSettingsInterface::class),
+                new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE),
+            ]));
+            $container->setDefinition(YopassRuntimeSettingsSection::class, (new Definition(YopassRuntimeSettingsSection::class))->addTag(NowoInstanceSettingsBundle::SECTION_TAG));
+            $default = InstanceSettingsYopassConfigProvider::class;
+        }
+        $container->setAlias(YopassConfigProviderInterface::class, $default)->setPublic(true);
     }
 
     /**

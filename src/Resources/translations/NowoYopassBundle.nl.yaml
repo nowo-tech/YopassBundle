@@ -162,3 +162,8 @@ yopass:
         invalid_key: Onjuiste sleutel of onjuist wachtwoord.
         conflict: "Het geheim is op dit moment bezet; het is niet geopend. Probeer het zo opnieuw."
         conflict_committed: "Deze link is mogelijk net geopend. Laad de pagina opnieuw om te zien of hij nog beschikbaar is."
+settings:
+    yopass:
+        label: "Yopass-instellingen"
+        intro: "Hoeveel shares de beheerlijst per pagina toont. Laat het veld leeg om de geconfigureerde waarde te gebruiken."
+        list_page_size: "Shares per pagina (1–500)"

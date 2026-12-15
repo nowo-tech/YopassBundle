@@ -162,3 +162,8 @@ yopass:
         invalid_key: Chiave o password non corretta.
         conflict: "Il segreto è occupato in questo momento; non è stato aperto. Riprova tra un attimo."
         conflict_committed: "Questo link potrebbe essere appena stato aperto. Ricarica la pagina per vedere se è ancora disponibile."
+settings:
+    yopass:
+        label: "Impostazioni di Yopass"
+        intro: "Quante condivisioni mostra per pagina l'elenco di gestione. Lascia il campo vuoto per usare il valore configurato."
+        list_page_size: "Condivisioni per pagina (1–500)"

@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+  - [Runtime settings (REQ-RUNTIME-004, 2.3.0)](#runtime-settings-req-runtime-004-230)
 - [To 2.2.2](#to-222)
 - [To 2.2.1](#to-221)
 - [To 2.2.0](#to-220)
@@ -131,6 +132,20 @@
   - [Public links](#public-links)
 
 ## Unreleased
+
+### Runtime settings (REQ-RUNTIME-004, 2.3.0)
+
+Nothing is required: without any change `shares.list_page_size` comes from the configuration as in 2.2.
+
+To serve it from the database, install `nowo-tech/instance-settings-bundle` `^1.25` and set:
+
+```yaml
+nowo_yopass:
+    runtime_settings:
+        source: instance_settings
+```
+
+The `yopass` section then holds the `list_page_size` field; a field left empty keeps the configured value. To use your own store, alias `Nowo\YopassBundle\Settings\YopassConfigProviderInterface` to your service. See [CONFIGURATION](CONFIGURATION.md#runtime-settings-req-runtime-004).
 
 ## To 2.2.2
 
