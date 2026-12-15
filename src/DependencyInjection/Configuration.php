@@ -82,8 +82,29 @@ final class Configuration implements ConfigurationInterface
         $this->addWebUiSection($root);
         $this->addRoutesSection($root);
         $this->addTemplatesToConflictResponseSections($root);
+        $root->append($this->runtimeSettingsNode());
 
         return $treeBuilder;
+    }
+
+    /**
+     * 2.3 (REQ-RUNTIME-004): where the runtime settings (shares.list_page_size) come from. Env-only: compile-time wiring.
+     */
+    private function runtimeSettingsNode(): ArrayNodeDefinition
+    {
+        $node = (new TreeBuilder('runtime_settings'))->getRootNode();
+        $node
+            ->info('2.3 (REQ-RUNTIME-004): where the runtime settings (shares.list_page_size) come from. Env-only: compile-time wiring.')
+            ->addDefaultsIfNotSet()
+            ->children()
+                ->enumNode('source')
+                    ->info('config = the bundle configuration and env, the 2.2 behaviour; instance_settings = the "yopass" section of nowo-tech/instance-settings-bundle over the configuration. A host can also alias YopassConfigProviderInterface to its own provider.')
+                    ->values(['config', 'instance_settings'])
+                    ->defaultValue('config')
+                ->end()
+            ->end();
+
+        return $node;
     }
 
     /**

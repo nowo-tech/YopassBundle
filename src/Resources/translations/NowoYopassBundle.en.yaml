@@ -162,3 +162,8 @@ yopass:
         invalid_key: Incorrect key or password.
         conflict: "The secret is busy right now; it was not opened. Try again in a moment."
         conflict_committed: "This link may have just been opened. Reload the page to see whether it is still available."
+settings:
+    yopass:
+        label: "Yopass settings"
+        intro: "How many shares the manage list shows per page. Leave the field empty to use the configured value."
+        list_page_size: "Shares per page (1–500)"

@@ -32,6 +32,10 @@ All options live under the `nowo_yopass` root key in `config/packages/nowo_yopas
 - [Other options](#other-options)
 - [Assets](#assets)
 - [DevKit integration (future)](#devkit-integration-future)
+- [Runtime settings (REQ-RUNTIME-004)](#runtime-settings-req-runtime-004)
+  - [Served by the port (may come from the database)](#served-by-the-port-may-come-from-the-database)
+  - [Every setting](#every-setting)
+  - [Serving it from the database](#serving-it-from-the-database)
 
 ## Required
 
@@ -178,7 +182,7 @@ nowo_yopass:
 | `shares.default_max_reads` | `1` | Pre-selected max reads (must exist in `max_reads_options`). |
 | `shares.max_reads_options` | `[1, 3, 10]` | Allowed max-read values (1–1000). |
 | `shares.expiration_options` | see above | Each entry: `id` (API/UI value) and `interval` (PHP relative modifier, e.g. `48 hours`). |
-| `shares.list_page_size` | `20` | Shares per page in manage list (`0` = no pagination). |
+| `shares.list_page_size` | `20` | Shares per page in manage list (`0` = no pagination). Since 2.3 it can be served at runtime, see [Runtime settings](#runtime-settings-req-runtime-004). |
 | `shares.retention.enabled` | `true` | Purge shares older than `max_age` (UI + console command). |
 | `shares.retention.max_age` | `1 month` | PHP relative modifier (e.g. `30 days`). Every `<N> <unit>` term goes back in time: `1 month 2 days` is one month and two days. The cutoff must be in the past and after the year 1000: `-14 days`, `1 month ago`, `0 days` or `100000 years` fail the container build. Not an environment variable: the build validates the value. |
 
@@ -679,3 +683,128 @@ pnpm install && pnpm run build
 ## DevKit integration (future)
 
 When wiring into `nowo-devkit`, point `security.access_checker` to a service wrapping `TeamAccessChecker` and set `table_prefix: vault_` to preserve `vault_secure_shares`.
+
+## Runtime settings (REQ-RUNTIME-004)
+
+Since 2.3.0 `shares.list_page_size` can be served by one port, `Nowo\YopassBundle\Settings\YopassConfigProviderInterface::current(): YopassConfig`. The consumer (`ShareManageController`) asks it on every request, never when the container is built, so a value saved in the database applies to the next request without a cache clear or a worker restart (FrankenPHP worker mode, no kernel reset). `YopassConfig` validates every value: a provider is never trusted. The same list is exposed in code as `YopassSettings::SETTINGS` / `settings()`, and `YopassSettings::runtimeKeys()` lists the keys the port serves; a test keeps the table below in step with the configuration tree (every key is listed).
+
+**Classification (REQ-RUNTIME-004 rule 6).** Only a plain display or business value is DB-capable: `list_page_size` (shares per page in the manage list). Everything else is env-only, read when the container is built and never from the database: resource limits, timeouts, rate limits and batch sizes; security controls (access, tenancy, encryption, data integrity or deletion); compile-time wiring (whether a service, listener, route, mapping or class exists, which class or service is used); and the UI values (labels, classes, templates, icons, locales), kept env-only for now. The bundle owns no secret that a database could hold.
+
+### Served by the port (may come from the database)
+
+| Key | Type and range | Default | Secret | Env-only | An invalid value |
+| --- | --- | --- | --- | --- | --- |
+| `list_page_size` (Instance Settings field of the `yopass` section; configuration `shares.list_page_size`) | int, 1..500 | the configured value | no | no | clamped (a stored `0` becomes `1`, so a stored value can never switch pagination off); a stored non-integer means no override |
+
+An empty field keeps the configured value. A stored value replaces `shares.list_page_size` on every request; a configured `0` or a disabled pagination is never re-enabled or disabled by it where that is a separate env-only switch.
+
+### Every setting
+
+`Env-only` = read when the container is built, never from the database.
+
+| Key | Type | Default | Secret | Env-only | Class and why |
+| --- | --- | --- | --- | --- | --- |
+| `accepted_user_classes` | list | `[]` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
+| `access_log.enabled` | bool | `true` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
+| `access_log.repository` | string | - | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
+| `conflict_response.commit_tracking` | enum | `bundle` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `conflict_response.retry_after` | int | - | no | yes | resource limit / timeout / rate limit / batch size |
+| `conflict_response.status` | int | - | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
+| `csp.wasm_unsafe_eval` | bool | `false` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
+| `dashboard_route` | string | - | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `database.collection` | string | - | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `database.connection` | string | `default` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `database.document_manager` | string | `default` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `database.driver` | enum | `doctrine_orm` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
+| `database.entity_manager` | string | `default` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `database.mapping` | enum | `attribute` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `database.platform` | enum | `postgresql` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
+| `database.private_document_manager` | bool | `true` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `database.private_entity_manager` | bool | `true` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `database.repository` | string | - | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `events.after_host_commit` | bool | `false` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `file_handler` | string | - | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `firewall` | string | `main` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
+| `max_ciphertext_bytes` | int | `700000` | no | yes | resource limit / timeout / rate limit / batch size |
+| `max_secret_chars` | int | `524288` | no | yes | resource limit / timeout / rate limit / batch size |
+| `public_firewall_paths` | list | `["^/share"]` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
+| `public_rate_limit.enabled` | bool | `true` | no | yes | resource limit / timeout / rate limit / batch size |
+| `public_rate_limit.interval_seconds` | int | `60` | no | yes | resource limit / timeout / rate limit / batch size |
+| `public_rate_limit.limit` | int | `60` | no | yes | resource limit / timeout / rate limit / batch size |
+| `routes.create.name` | string | `nowo_yopass_create` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `routes.create.path` | string | `/tools/yopass/create` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `routes.created.name` | string | `nowo_yopass_created` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `routes.created.path` | string | `/tools/yopass/{id}/created` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `routes.delete.name` | string | `nowo_yopass_delete` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `routes.delete.path` | string | `/tools/yopass/{id}/delete` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `routes.delete_all.name` | string | `nowo_yopass_delete_all` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `routes.delete_all.path` | string | `/tools/yopass/delete-all` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `routes.extend.name` | string | `nowo_yopass_extend` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `routes.extend.path` | string | `/tools/yopass/{id}/extend` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `routes.manage.name` | string | `nowo_yopass_index` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `routes.manage.path` | string | `/tools/yopass` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `routes.preview.name` | string | `nowo_yopass_preview` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `routes.preview.path` | string | `/tools/yopass/{id}/preview` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `routes.public_consume.name` | string | `nowo_yopass_public_consume` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `routes.public_consume.path` | string | `/share/{id}/consume` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `routes.public_show.name` | string | `nowo_yopass_public_share` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `routes.public_show.path` | string | `/share/{id}` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `routes.revoke.name` | string | `nowo_yopass_revoke` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `routes.revoke.path` | string | `/tools/yopass/{id}/revoke` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `security.access_checker` | string | - | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
+| `security.access_roles` | list | `["ROLE_ADMIN"]` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
+| `security.allow_unauthenticated` | bool | `false` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
+| `security.roles.admin` | list | `["ROLE_ADMIN"]` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
+| `security.roles.create` | list | `["ROLE_ADMIN"]` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
+| `security.roles.list` | list | `["ROLE_ADMIN"]` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
+| `security.roles.revoke` | list | `["ROLE_ADMIN"]` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
+| `security_headers.enabled` | bool | `true` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
+| `shares.default_expiration` | string | `1h` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
+| `shares.default_max_reads` | int | `1` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
+| `shares.expiration_options.*.id` | string | - | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
+| `shares.expiration_options.*.interval` | string | - | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
+| `shares.list_page_size` | int | `20` | no | **no** | display / business value (DB-capable) (DB-capable) |
+| `shares.max_reads_options` | list | `[1, 3, 10]` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
+| `shares.retention.enabled` | bool | `true` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
+| `shares.retention.max_age` | string | `1 month` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
+| `sharing.allow_custom_password` | bool | `true` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
+| `sharing.allow_embed_in_url` | bool | `true` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
+| `sharing.default_embed_in_url` | bool | `false` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
+| `sharing.default_encryption` | enum | `auto` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
+| `sharing.show_remember_notice` | bool | `true` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
+| `table_prefix` | string | `yopass_` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `user_class` | string | - | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
+| `user_mapping` | enum | `relation` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
+| `web_ui.create_mode` | enum | `page` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `web_ui.enabled` | bool | `true` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `web_ui.icons.create_tab_file` | string | `tabler:file-upload` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.icons.create_tab_text` | string | `tabler:file-text` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.layout_template` | string | - | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.list_routes` | list | `[]` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `web_ui.path_prefix` | string | `''` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `web_ui.public_layout_template` | string | - | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.templates.created` | string | - | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.templates.manage` | string | - | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.templates.public` | string | - | no | yes | UI value kept env-only for now (owner question) |
+| `runtime_settings.source` | enum | `config` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+
+### Serving it from the database
+
+- **Do nothing**: the configuration serves the value, exactly as before.
+- **Instance Settings** (`nowo-tech/instance-settings-bundle` `^1.25` installed and enabled):
+
+  ```yaml
+  nowo_yopass:
+      runtime_settings:
+          source: instance_settings
+  ```
+
+  The `yopass` section appears in the settings admin (translated). A field left empty keeps the configured value; a stored value outside 1..500 is clamped and a non-integer is ignored; a store that cannot be read falls back to the configuration (the warning carries the exception class only). Without the bundle the build fails.
+- **Your own store**: alias the port to your service (no other override is needed):
+
+  ```yaml
+  services:
+      Nowo\YopassBundle\Settings\YopassConfigProviderInterface: '@App\Settings\DbYopassConfigProvider'
+  ```
+
+  Return a `YopassConfig`; it validates the values again. Keep the implementation worker-safe: no memo across requests, or reset it on `kernel.reset`.

@@ -76,6 +76,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Runtime settings through a provider port (REQ-RUNTIME-004): `Nowo\YopassBundle\Settings\YopassConfigProviderInterface::current(): YopassConfig` serves `shares.list_page_size`. `ShareManageController` asks it on every request, so a value saved in the database applies to the next request without a cache clear or a worker restart. `YopassConfig` clamps the value to 1..500 (a stored `0` becomes `1`) and ignores a value that is not an integer.
+- `ConfiguredYopassConfigProvider` (default: no override, the configuration, the 2.2 behaviour) and, with the new env-only `runtime_settings.source: instance_settings`, `InstanceSettingsYopassConfigProvider` and the `yopass` Instance Settings section (7 languages). A host can alias the port to its own provider instead.
+- `YopassSettings::SETTINGS` / `settings()` / `runtimeKeys()`: every configuration key with its type, default, secret flag, env-only flag and class; docs/CONFIGURATION.md has the full table. Classification: resource limits, rate limits, security controls, wiring and every UI value stay env-only.
+- `conflict` with `nowo-tech/instance-settings-bundle` < 1.25 and a `suggest` entry for it.
+- The consumer takes an optional trailing `?YopassConfigProviderInterface $settings` constructor argument; without it the configured value applies as before (no BC break).
+
 ## [2.2.2] - 2026-12-13
 
 ### Changed

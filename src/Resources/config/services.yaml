@@ -18,6 +18,7 @@ services:
             - '../../Security/PublicEndpointRateLimiter.php'
             - '../../Security/UserRef.php'              # Value object (1.19.0)
             - '../../Security/UserRefSecurityUser.php'  # 2.1.0: per-check stand-in, not a service
+            - '../../Settings/'     # 2.3: the settings port is registered by YopassExtension (config or instance_settings)
             - '../../Share/'        # 2.1.0: id-based ports, value objects and the command exception
             - '../../Security/YopassAccessDecider.php'  # Wired with the configured access checker in YopassExtension
             - '../../Controller/'
@@ -129,6 +130,8 @@ services:
             $fileSharesEnabled: '%nowo_yopass.file_shares_enabled%'
             $fileHandler: null  # Set at compile time when nowo_yopass.file_handler is configured
             $createMode: '%nowo_yopass.web_ui.create_mode%'
+            # 2.3 (REQ-RUNTIME-004): asked on every request; the extension aliases it (config or instance_settings).
+            $settings: '@Nowo\YopassBundle\Settings\YopassConfigProviderInterface'
 
     # Anonymous public reveal and consume endpoints (ciphertext only; decryption in browser).
     Nowo\YopassBundle\Controller\PublicShareController:
