@@ -165,6 +165,13 @@ final class YopassPageFactoryTest extends TestCase
         $filled = $build([$this->share('00000000-0000-4000-8000-0000000000e9')]);
         self::assertCount(1, $filled->header->actions);
         self::assertSame('yopass-create-open', $filled->header->actions[0]->attributes['data-testid']);
+        // UiKit 2.86 CARD-PRIMARY: the list card draws the same action again; the empty list is embedded in the card.
+        self::assertTrue($filled->header->actions[0]->cardPrimary);
+        self::assertTrue($filled->cardPrimaryAction);
+        self::assertTrue($filled->emptyEmbedded);
+        self::assertSame([$filled->header->actions[0]], $filled->header->cardPrimaryActions());
+        self::assertFalse($empty->empty?->action?->cardPrimary);
+        self::assertSame([], $empty->header->cardPrimaryActions());
     }
 
     private function share(string $id): SecureShare

@@ -83,6 +83,10 @@ final class PageContractTest extends PageContractTestCase
         self::assertStringContainsString('id="nowo-yopass-create-dialog"', $html);
         self::assertStringContainsString('data-nowo-ui-dialog-open="nowo-yopass-create-dialog"', $html);
         self::assertStringContainsString('data-testid="yopass-create-open"', $html);
+        // UiKit 2.86 CARD-PRIMARY: the same action again in the list card, opening the same dialog.
+        self::assertSame(1, preg_match('#<button[^>]*data-testid="yopass-create-open-card"[^>]*>#', $html, $card));
+        self::assertStringContainsString('data-nowo-ui-dialog-open="nowo-yopass-create-dialog"', $card[0]);
+        self::assertStringContainsString('data-nowo-ui-card-primary', $card[0]);
         self::assertStringContainsString('data-nowo-yopass-create-async-value="true"', $html);
         self::assertStringContainsString('data-nowo-yopass-create-target="result"', $html);
         self::assertStringContainsString('data-testid="yopass-create-done"', $html);
@@ -142,6 +146,8 @@ final class PageContractTest extends PageContractTestCase
 
         self::assertStringContainsString('data-testid="yopass-create-open-empty"', $html);
         self::assertStringNotContainsString('data-testid="yopass-create-open"', $html, 'one create action per screen');
+        self::assertStringNotContainsString('yopass-create-open-card', $html, 'no header action, no card copy: the empty state keeps its own');
+        self::assertStringContainsString('nowo-ui-empty--embedded', $html, 'the empty state sits inside the list card');
         self::assertStringNotContainsString('data-testid="yopass-delete-all"', $html);
     }
 

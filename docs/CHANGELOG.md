@@ -77,6 +77,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Card actions** (Beacon UM-8, UiKit 2.86 CARD-PRIMARY): in `web_ui.create_mode: dialog`, the shares list's *New share* is
+  marked `cardPrimary` and the list card draws the same `View\Action` instance again at its top right (test id
+  `yopass-create-open-card`; the page header keeps `yopass-create-open`; one gate, same dialog). The list page sets
+  `cardPrimaryAction: true` and `emptyEmbedded: true`: an empty list sits inside the card and keeps its own *New share*
+  (`yopass-create-open-empty`), as the header action is shown only when the list has rows. No test id was removed.
+- `nowo-tech/ui-kit-bundle` constraint `^2.86` (was `^2.35`): `View\Action::$cardPrimary`, the card copy and the embedded empty state.
+
 ## [2.3.0] - 2026-12-15
 
 ### Added

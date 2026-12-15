@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 2.4.0](#to-240)
 - [To 2.3.0](#to-230)
   - [Runtime settings (REQ-RUNTIME-004, 2.3.0)](#runtime-settings-req-runtime-004-230)
 - [To 2.2.2](#to-222)
@@ -133,6 +134,20 @@
   - [Public links](#public-links)
 
 ## Unreleased
+
+## To 2.4.0
+
+From **2.3.0**: `composer update nowo-tech/yopass-bundle nowo-tech/ui-kit-bundle`, then `assets:install`. No schema change and no
+configuration change. Requires `nowo-tech/ui-kit-bundle` `^2.86` (the floor was `^2.35`).
+
+- **Card actions** (UiKit 2.86 CARD-PRIMARY): in `create_mode: dialog` and with at least one share, *New share* is also drawn
+  at the top right of the shares card, from the page header's own action (same instance, same dialog). New test id of the
+  copy: `yopass-create-open-card`; no test id changed (`yopass-create-open` stays the header's, `yopass-create-open-empty`
+  the empty state's). An e2e that targets `yopass-create-open` by a bare locator now sees two elements: scope it to the page
+  header or use `.first()`.
+- The empty list is embedded in its card (`emptyEmbedded`): a host stylesheet that painted the empty state as its own panel
+  can style the flat one through UiKit's `theme.classes.empty_embedded`. A host that overrides `manage/index.html.twig` and
+  builds its own list card passes `primary_actions: nowo_ui_card_primary_actions(page)` to the `card` partial.
 
 ## To 2.3.0
 
