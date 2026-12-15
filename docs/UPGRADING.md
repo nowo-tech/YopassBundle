@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 2.3.0](#to-230)
   - [Runtime settings (REQ-RUNTIME-004, 2.3.0)](#runtime-settings-req-runtime-004-230)
 - [To 2.2.2](#to-222)
 - [To 2.2.1](#to-221)
@@ -132,6 +133,14 @@
   - [Public links](#public-links)
 
 ## Unreleased
+
+## To 2.3.0
+
+From **2.2.2**:
+
+```bash
+composer update nowo-tech/yopass-bundle
+```
 
 ### Runtime settings (REQ-RUNTIME-004, 2.3.0)
 

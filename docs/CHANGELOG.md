@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Table of contents
 
 - [[Unreleased]](#unreleased)
+- [[2.3.0] - 2026-12-15](#230---2026-12-15)
 - [[2.2.2] - 2026-12-13](#222---2026-12-13)
 - [[2.2.1] - 2026-11-26](#221---2026-11-26)
 - [[2.2.0] - 2026-11-23](#220---2026-11-23)
@@ -76,6 +77,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-15
+
 ### Added
 
 - Runtime settings through a provider port (REQ-RUNTIME-004): `Nowo\YopassBundle\Settings\YopassConfigProviderInterface::current(): YopassConfig` serves `shares.list_page_size`. `ShareManageController` asks it on every request, so a value saved in the database applies to the next request without a cache clear or a worker restart. `YopassConfig` clamps the value to 1..500 (a stored `0` becomes `1`) and ignores a value that is not an integer.
@@ -83,6 +86,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `YopassSettings::SETTINGS` / `settings()` / `runtimeKeys()`: every configuration key with its type, default, secret flag, env-only flag and class; docs/CONFIGURATION.md has the full table. Classification: resource limits, rate limits, security controls, wiring and every UI value stay env-only.
 - `conflict` with `nowo-tech/instance-settings-bundle` < 1.25 and a `suggest` entry for it.
 - The consumer takes an optional trailing `?YopassConfigProviderInterface $settings` constructor argument; without it the configured value applies as before (no BC break).
+
+[2.3.0]: https://github.com/nowo-tech/YopassBundle/releases/tag/v2.3.0
 
 ## [2.2.2] - 2026-12-13
 
@@ -1441,7 +1446,7 @@ First stable release of **Yopass Bundle**.
 - Symfony ^7.4 || ^8.0
 - Doctrine ORM ^2.15 || ^3.0 (or MongoDB ODM / custom repository)
 
-[Unreleased]: https://github.com/nowo-tech/YopassBundle/compare/v2.2.2...HEAD
+[Unreleased]: https://github.com/nowo-tech/YopassBundle/compare/v2.3.0...HEAD
 [1.3.0]: https://github.com/nowo-tech/YopassBundle/compare/v1.2.8...v1.3.0
 [1.2.8]: https://github.com/nowo-tech/YopassBundle/compare/v1.2.7...v1.2.8
 [1.2.7]: https://github.com/nowo-tech/YopassBundle/compare/v1.2.6...v1.2.7
