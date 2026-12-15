@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Table of contents
 
 - [[Unreleased]](#unreleased)
+- [[2.4.0] - 2026-12-15](#240---2026-12-15)
 - [[2.3.0] - 2026-12-15](#230---2026-12-15)
 - [[2.2.2] - 2026-12-13](#222---2026-12-13)
 - [[2.2.1] - 2026-11-26](#221---2026-11-26)
@@ -77,6 +78,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-15
+
 ### Changed
 
 - **Card actions** (Beacon UM-8, UiKit 2.86 CARD-PRIMARY): in `web_ui.create_mode: dialog`, the shares list's *New share* is
@@ -85,6 +88,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `cardPrimaryAction: true` and `emptyEmbedded: true`: an empty list sits inside the card and keeps its own *New share*
   (`yopass-create-open-empty`), as the header action is shown only when the list has rows. No test id was removed.
 - `nowo-tech/ui-kit-bundle` constraint `^2.86` (was `^2.35`): `View\Action::$cardPrimary`, the card copy and the embedded empty state.
+
+[2.4.0]: https://github.com/nowo-tech/YopassBundle/releases/tag/v2.4.0
 
 ## [2.3.0] - 2026-12-15
 
@@ -1455,7 +1460,7 @@ First stable release of **Yopass Bundle**.
 - Symfony ^7.4 || ^8.0
 - Doctrine ORM ^2.15 || ^3.0 (or MongoDB ODM / custom repository)
 
-[Unreleased]: https://github.com/nowo-tech/YopassBundle/compare/v2.3.0...HEAD
+[Unreleased]: https://github.com/nowo-tech/YopassBundle/compare/v2.4.0...HEAD
 [1.3.0]: https://github.com/nowo-tech/YopassBundle/compare/v1.2.8...v1.3.0
 [1.2.8]: https://github.com/nowo-tech/YopassBundle/compare/v1.2.7...v1.2.8
 [1.2.7]: https://github.com/nowo-tech/YopassBundle/compare/v1.2.6...v1.2.7
