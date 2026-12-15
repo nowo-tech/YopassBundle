@@ -16,6 +16,18 @@ test.describe('Yopass demo', () => {
     await expect(page.locator('dialog#nowo-yopass-preview')).toHaveCount(1);
   });
 
+  test('2.4.0 (UM-8): with shares, New share is in the page header and in the list card, inside the table region', async ({ page }) => {
+    await createShare(page);
+    await page.goto('/tools/yopass');
+    const copy = page.getByTestId('yopass-create-open-card');
+    await expect(copy).toBeVisible();
+    // The copy sits in the card that holds the shares table; the page header keeps the original.
+    expect(await copy.evaluate((el) => !!el.closest('[data-nowo-ui-card], .nowo-ui-table-wrap, [data-nowo-ui-list-card]')?.querySelector('table'))).toBe(true);
+    await expect(page.getByTestId('yopass-create-open')).toBeVisible();
+    await copy.click();
+    await expect(page.locator('dialog#nowo-yopass-create-dialog')).toBeVisible();
+  });
+
   test('create in the dialog: links in the dialog, Done wipes and refreshes the list', async ({ page }) => {
     const link = await createShare(page, DEMO_SECRET, false);
     const dialog = page.locator('dialog#nowo-yopass-create-dialog');

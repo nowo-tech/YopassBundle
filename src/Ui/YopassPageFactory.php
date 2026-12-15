@@ -104,9 +104,10 @@ final readonly class YopassPageFactory
     ): ListPage {
         $headerActions = [];
         // One create action per screen: the header carries it only when the list has rows; an empty list shows it in
-        // the empty state alone.
+        // the empty state alone. Since 2.4.0 (UiKit 2.86 CARD-PRIMARY) the header's New share is marked `cardPrimary`: the
+        // list card draws the same instance again (`yopass-create-open-card`), and the empty state sits inside the card.
         if ($createDialog && $shares !== []) {
-            $headerActions[] = $this->createDialogAction('yopass-create-open');
+            $headerActions[] = $this->createDialogAction('yopass-create-open')->withCardPrimary();
         }
 
         if ($canRevoke && $deleteAllForm instanceof FormView && ($ownTotal ?? count($shares)) > 0) {
@@ -210,6 +211,8 @@ final readonly class YopassPageFactory
             layout: $this->pages->layout(),
             attributes: ['data-testid' => 'yopass-manage'] + $attributes,
             actionsLabel: YopassPages::label('yopass.list.actions'),
+            cardPrimaryAction: true,
+            emptyEmbedded: true,
         );
     }
 
