@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "e132c077de5a248106b7534e81dd7d4e",
+    "content-hash": "3dcb08d036cce1de4796c2a71b24f144",
     "packages": [
         {
             "name": "doctrine/collections",
@@ -1607,20 +1607,20 @@
         },
         {
             "name": "nowo-tech/ui-kit-bundle",
-            "version": "v2.62.0",
+            "version": "v2.86.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/nowo-tech/UiKitBundle.git",
-                "reference": "5fb5c5fab50ea8806eec285255fc10cce7c40ec3"
+                "reference": "7e95583750f98b9cb0730e62e2a271b8d7d4d9e1"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/nowo-tech/UiKitBundle/zipball/5fb5c5fab50ea8806eec285255fc10cce7c40ec3",
-                "reference": "5fb5c5fab50ea8806eec285255fc10cce7c40ec3",
+                "url": "https://api.github.com/repos/nowo-tech/UiKitBundle/zipball/7e95583750f98b9cb0730e62e2a271b8d7d4d9e1",
+                "reference": "7e95583750f98b9cb0730e62e2a271b8d7d4d9e1",
                 "shasum": ""
             },
             "require": {
-                "php": ">=8.2 <8.6",
+                "php": ">=8.2 <8.7",
                 "symfony/asset": "^7.4 || ^8.0",
                 "symfony/config": "^7.4 || ^8.0",
                 "symfony/dependency-injection": "^7.4 || ^8.0",
@@ -1637,7 +1637,7 @@
             },
             "require-dev": {
                 "friendsofphp/php-cs-fixer": "^3.0",
-                "igor-php/igor-php": "^0.9.7 || ^0.10.0",
+                "igor-php/igor-php": "^0.9.7 || ^0.10.0 || ^0.11.0 || ^0.12.0",
                 "nowo-tech/brand-contracts": "^1.0",
                 "nowo-tech/phpstan-frankenphp": "^1.0",
                 "phpstan/extension-installer": "^1.0",
@@ -1650,6 +1650,7 @@
                 "symfony/dom-crawler": "^7.4 || ^8.0",
                 "symfony/form": "^7.4 || ^8.0",
                 "symfony/http-client": "^7.4 || ^8.0",
+                "symfony/security-core": "^7.4 || ^8.0",
                 "symfony/validator": "^7.4 || ^8.0",
                 "symfony/yaml": "^7.4 || ^8.0",
                 "vincentlanglet/twig-cs-fixer": "^3.0 || ^4.0"
@@ -1659,6 +1660,7 @@
                 "phpunit/phpunit": "UI bundles: require-dev, to run Nowo\\UiKitBundle\\Test\\PageContractTestCase (REQ-UI-003 contract test)",
                 "symfony/form": "For the optional AppearanceType / AppearancePaletteType forms (appearance SPI)",
                 "symfony/http-client": "For the optional release_check feature (GitHub release-version dialog)",
+                "symfony/security-core": "The header actions slot passes the authenticated user (UserInterface) to providers; add symfony/security-bundle for the token storage. Without them the viewer is null.",
                 "symfony/ux-icons": "For icon_set: ux_icon in row actions and icons",
                 "symfony/validator": "Colour validation in the optional appearance forms"
             },
@@ -1706,16 +1708,16 @@
                 "issues": "https://github.com/nowo-tech/UiKitBundle/issues",
                 "source": "https://github.com/nowo-tech/UiKitBundle"
             },
-            "time": "2026-11-21T01:22:50+00:00",
-            "published-time": "2026-11-21T01:26:09+00:00"
+            "time": "2026-12-15T13:11:23+00:00",
+            "published-time": "2026-12-15T13:15:41+00:00"
         },
         {
             "name": "nowo-tech/yopass-bundle",
-            "version": "dev-chore/demo-symfony-8.2",
+            "version": "dev-feat/2.4.0-card-actions",
             "dist": {
                 "type": "path",
                 "url": "/var/yopass-bundle",
-                "reference": "e89b3f2e49fb3e7f5c9ffcf1aa7ccc27652f06fd"
+                "reference": "b921060bb3496a5f0799060f7f488458ebbc81b6"
             },
             "require": {
                 "doctrine/doctrine-bundle": "^2.10 || ^3.0",
@@ -1724,7 +1726,7 @@
                 "nowo-tech/form-kit-bundle": "^2.0",
                 "nowo-tech/transaction-contract": "^1.0",
                 "nowo-tech/transaction-doctrine": "^1.9",
-                "nowo-tech/ui-kit-bundle": "^2.35",
+                "nowo-tech/ui-kit-bundle": "^2.86",
                 "php": ">=8.2 <8.7",
                 "symfony/clock": "^7.4 || ^8.0",
                 "symfony/config": "^7.4 || ^8.0",
@@ -1742,11 +1744,15 @@
                 "twig/extra-bundle": "^3.12",
                 "twig/string-extra": "^3.12"
             },
+            "conflict": {
+                "nowo-tech/instance-settings-bundle": "<1.25"
+            },
             "require-dev": {
                 "doctrine/mongodb-odm": "^2.6",
                 "doctrine/mongodb-odm-bundle": "^5.0",
                 "friendsofphp/php-cs-fixer": "^3.0",
-                "igor-php/igor-php": "^0.10.0 || ^0.11.0",
+                "igor-php/igor-php": "^0.10.0 || ^0.11.0 || ^0.12.0",
+                "nowo-tech/instance-settings-bundle": "^1.25",
                 "nowo-tech/phpstan-frankenphp": "^1.0",
                 "phpstan/extension-installer": "^1.0",
                 "phpstan/phpstan": "^2.0",
@@ -1760,7 +1766,8 @@
                 "vincentlanglet/twig-cs-fixer": "^4.0"
             },
             "suggest": {
-                "doctrine/mongodb-odm-bundle": "Required when nowo_yopass.database.platform is mongodb or database.driver is doctrine_mongodb."
+                "doctrine/mongodb-odm-bundle": "Required when nowo_yopass.database.platform is mongodb or database.driver is doctrine_mongodb.",
+                "nowo-tech/instance-settings-bundle": "^1.25: serve shares.list_page_size from the database (runtime_settings.source: instance_settings, REQ-RUNTIME-004)"
             },
             "type": "symfony-bundle",
             "extra": {
