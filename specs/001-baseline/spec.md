@@ -111,12 +111,13 @@ Per SDD US-01–US-04: create share with `#key`, public reveal, owner revoke/ext
 - **FR-UI-018**: `css/yopass.css` is the layout layer for the `nowo-yopass-*` hooks on UiKit tokens, with no inline styles.
 - **FR-VIEW-007**: Manage templates `_create_form`, `_create_panel`, `_create_dialog`, `_create_controller_attrs` and `_preview_dialog` implement the page and dialog create modes and the preview / extend dialog.
 - **FR-I18N-005**: `NowoYopassBundle+intl-icu` catalogues (en, es, fr, de, it, nl, pt) hold the ICU plurals of the retention duration.
+- **FR-RUNTIME-001** (2.3.0, REQ-RUNTIME-004): `Settings\YopassConfigProviderInterface` serves the runtime setting `list_page_size` (asked on every use, worker-safe); `ConfiguredYopassConfigProvider` (default) reads the bundle configuration, `InstanceSettingsYopassConfigProvider` reads the `yopass` Instance Settings section (`runtime_settings.source: instance_settings`), `YopassConfig` validates and clamps every value, and `YopassSettings` declares every setting with its env-only flag.
 
 ---
 
 ## Success Criteria
 
-- **SC-001**: 100% of production files in `src/` appear in [`code-inventory.md`](code-inventory.md) with requirement IDs (165/165 mapped on 2.2.0, 2026-11-25; the 14 co-located `*.test.ts` Vitest files are excluded).
+- **SC-001**: 100% of production files in `src/` appear in [`code-inventory.md`](code-inventory.md) with requirement IDs (171/171 mapped on 2.4.0, 2026-12-17; the 14 co-located `*.test.ts` Vitest files are excluded).
 - **SC-002**: Configuration keys in `docs/CONFIGURATION.md` match `Configuration.php`.
 - **SC-003**: `composer qa` / `make release-check` pass in CI (PHPUnit, PHPStan, Vitest where applicable).
 - **SC-004**: No Packagist-visible behavior change without spec, inventory, and test updates.
