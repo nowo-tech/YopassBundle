@@ -125,8 +125,8 @@ make release-check     # Full pre-release chain
 
 | Language | Coverage | Gate |
 |----------|----------|------|
-| PHP | 100.00% (statements 3343/3343) | `make coverage-check` (100%) |
-| TypeScript | 97.75% (lines 609/623; branches 92.12%) | `vitest.config.ts` thresholds (≥ 90% lines / statements / functions / branches) |
+| PHP | 100.00% (statements 3979/3979) | `make coverage-check` (100%) |
+| TypeScript | 98.97% (lines 870/879; branches 94.83%) | `vitest.config.ts` thresholds (≥ 90% lines / statements / functions / branches) |
 | Python | N/A | — |
 
 ## License

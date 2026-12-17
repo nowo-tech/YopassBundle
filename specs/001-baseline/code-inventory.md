@@ -2,7 +2,7 @@
 
 **Baseline spec**: [`spec.md`](spec.md)  
 **Package**: `nowo-tech/yopass-bundle`  
-**Last audited**: 2026-11-25 (2.2.0: re-verified 165/165, console banner quiet switch; 2.1.1 id-based ports, private document manager, host-commit relay; 2026-11-16: creator mapping, private entity manager, events, hardening listeners, UiKit pages; audit: `git ls-files src | grep -v '\.test\.ts$' | wc -l` → 153; 2026-11-19: +4 concurrency units, REQ-RUNTIME-003)
+**Last audited**: 2026-12-17 (2.4.0: re-verified 171/171, runtime settings `Settings/*` mapped (2.3.0, REQ-RUNTIME-004); 2.2.0 (2026-11-25): re-verified 165/165, console banner quiet switch; 2.1.1 id-based ports, private document manager, host-commit relay; 2026-11-16: creator mapping, private entity manager, events, hardening listeners, UiKit pages; audit: `git ls-files src | grep -v '\.test\.ts$' | wc -l` → 153; 2026-11-19: +4 concurrency units, REQ-RUNTIME-003)
 
 This file proves that **every production source artifact** under `src/` is referenced by the baseline specification. Test-only files under `tests/` and `*.test.ts` under `src/` are out of Packagist scope. Built assets under `Resources/public/` are documented as Vite/build outputs.
 
@@ -305,6 +305,17 @@ This file proves that **every production source artifact** under `src/` is refer
 | `Share/ShareQueryInterface.php` | Id-based read port contract | FR-ID-002 |
 | `Share/ShareView.php` | Read model of one share, no ciphertext | FR-ID-002 |
 
+## Runtime settings (2.3)
+
+| Source file | Spec section | Requirement IDs |
+| --- | --- | --- |
+| `Settings/ConfiguredYopassConfigProvider.php` | Default provider: bundle configuration only, stateless | FR-RUNTIME-001 |
+| `Settings/InstanceSettingsYopassConfigProvider.php` | Provider over the `yopass` Instance Settings section, runtime keys only | FR-RUNTIME-001 |
+| `Settings/YopassConfig.php` | Immutable effective settings that validate every value | FR-RUNTIME-001 |
+| `Settings/YopassConfigProviderInterface.php` | Runtime settings port, asked on every use | FR-RUNTIME-001 |
+| `Settings/YopassRuntimeSettingsSection.php` | Instance Settings section `yopass` | FR-RUNTIME-001 |
+| `Settings/YopassSettings.php` | Declared settings list (runtime vs env-only) | FR-RUNTIME-001 |
+
 ## Coverage summary
 
 | Category | Mapped |
@@ -336,6 +347,7 @@ This file proves that **every production source artifact** under `src/` is refer
 | Doctrine XML mappings | 3 |
 | Frontend helpers, styles and templates | 17 |
 | Id-based ports and private document manager (2.1) | 16 |
-| **Total** | **165** |
+| Runtime settings (2.3) | 6 |
+| **Total** | **171** |
 
-Audit: `git ls-files src | grep -v '\.test\.ts$' | wc -l` → 165 (co-located `*.test.ts` Vitest files excluded).
+Audit: `git ls-files src | grep -v '\.test\.ts$' | wc -l` → 171 (co-located `*.test.ts` Vitest files excluded).
