@@ -91,7 +91,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     and its access log row commit together on the connection of `database.entity_manager`, so a failure rolls the read
     back. This covers a host repository that reads through that connection (one built on the application's entity
     manager or decorating the bundle's ORM repository); a repository on another connection still commits its read on
-    its own (`docs/CONCURRENCY.md`). Extensions of the custom driver run in the same write unit.
+    its own: a failing access log there still spends the read (`409` `CONFLICT_001` on a lock timeout or deadlock,
+    with `410` on retry; `500` otherwise), as before (`docs/CONCURRENCY.md`). Custom repositories should consume with
+    one conditional update and not flush unrelated work (documented). Extensions of the custom driver run in the same write unit.
   - Without a write unit (a non-relational custom platform, a host `access_log.repository` with MongoDB) the read is
     committed first: a failing access log is now logged as a warning (share reference prefix only, never the id) and
     the ciphertext is still returned, instead of an error for a read that is gone. It is never answered `409`. New internal service `Service\CommittedReadFollowUp`.
@@ -104,7 +106,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Dist package**: a `.gitattributes` keeps development files (demo, tests, specs, CI and tooling configuration, the
   TypeScript sources' tests and build configuration) out of the Packagist / GitHub archive. The installed bundle keeps
-  `src/` (with the built assets), `docs/`, `examples/`, `composer.json`, README and LICENSE.
+  `src/` (with the built assets), `docs/`, `examples/`, `composer.json`, README and LICENSE. The shared test vectors are no longer
+  in the archive; use them from the repository at `tests/vectors/yopass-v1.json`.
 
 ## [2.4.1] - 2026-12-18
 
