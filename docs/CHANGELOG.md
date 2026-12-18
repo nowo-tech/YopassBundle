@@ -79,6 +79,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Client API for device tokens** (spec `specs/002-client-api`, [API.md](API.md)): a stateless bearer API under
+  `<client_api.prefix>/yopass/v1` (default `/api/yopass/v1`) with exactly eight routes — `GET /options`, `GET /shares`,
+  `POST /shares`, `GET /shares/{id}`, `POST /shares/{id}/extend`, `POST /shares/{id}/revoke`, `DELETE /shares/{id}`,
+  `POST /logout` — and JSON `404` / `405` for anything else under the prefix. Off, with no route, until
+  `nowo_yopass.client_api.principal_resolver` is set; route import type `nowo_yopass_client_api`.
+  - Host ports in `Nowo\YopassBundle\ClientApi\Contract`: `YopassClientPrincipalResolverInterface` (required),
+    `YopassClientContextPolicyInterface`, `YopassClientAudiencePolicyInterface`, `YopassClientTokenRevokerInterface`,
+    and `YopassModuleForbiddenException`; values in `ClientApi\Model` (`YopassClientPrincipal`, `YopassClientCall`,
+    …); `YopassClientCallAccessor` for host listeners.
+  - The client encrypts locally: `POST /shares` takes the share envelope v1 ([PAYLOAD.md](PAYLOAD.md)), checked
+    strictly by the new `Nowo\YopassBundle\Envelope\ShareEnvelopeV1` and stored in its canonical form; members that
+    could carry secret material answer `422 forbidden_field`; `413` on the canonical envelope (`max_payload_bytes`).
+  - Required `Idempotency-Key` on create (optional on the other writes), with a new store (table / collection
+    `<table_prefix>client_idempotency`, see UPGRADING); one share per key under concurrency (`409 CONFLICT_001`
+    otherwise), removed by the purge command and by erasure.
+  - Rate limits (`client_api.limits.*`: per IP 300, per token 60, writes 30, creates per person 10, logout 10 per
+    minute; `symfony/rate-limiter`), published in `/options`.
+  - A foreign or hidden share is always `404`; a read-only principal gets `403 insufficient_scope`; share rows carry
+    `public_path` (`<host prefix>/<id>`, checked) and `url`, plus `actions` that say what an immediate call may do.
+  - Every answer: JSON error envelope, `X-Request-Id` (`nowo-tech/correlation-contract` provider when registered),
+    `Cache-Control: no-store`; `YopassClientApiDeniedEvent` (`nowo_yopass.client_api_denied`) for every refusal.
+  - Configuration `client_api.*` (`principal_resolver`, `context_policy`, `audience_policy`, `token_revoker`, `prefix`,
+    `context_header`, `module_name`, `idempotency_ttl`, `limits.*`); OpenAPI document
+    `docs/openapi/yopass-client-v1.yaml` with a parity test.
+- **`sharing.min_password_length`** (default `8`, Q-YC-15): the create page refuses a shorter custom password (code
+  points; `yopass.error.password_too_short`, error code `PASSWORD_TOO_SHORT`); published to clients in `/options`.
+- **Lifecycle events carry the client origin**: `getClientOrigin()` (`ShareClientOrigin`: channel, token id, context,
+  audience) and `getChannel()` on the created, extended, revoked and deleted events (`null` for the web and console).
+- **Ciphertext blanking** (Q-YC-14): revoking a share, its last read, and the purge of expired / revoked / consumed
+  shares empty the stored ciphertext (both drivers); the row stays until retention.
+- **Damaged envelopes** (Q-YC-17): the public consume refuses a stored ciphertext that is not a valid envelope without
+  spending a read (`422 {"status":"damaged"}`).
+- **Docs**: [API.md](API.md), [PAYLOAD.md](PAYLOAD.md) (with the frozen SHA-256 of `tests/vectors/yopass-v1.json`).
+- **Demo**: device tokens for the client API (`YOPASS_DEMO_API_TOKEN`), and Playwright round trips (key and password
+  mode) and refusals.
+
+### Fixed
+
+- **Custom driver with the relation mapping**: a bare creator id given to the id-based ports (`ShareCommands::create()`)
+  reached the host repository as a `CreatorId`, which the relation column cannot store (the flush failed). It is now a
+  reference on the bundle's own entity manager. Affects `>= 2.1.0 < 2.5.0`, custom driver on a relational platform with
+  `user_mapping: relation` only.
+
 ## [2.4.1] - 2026-12-18
 
 ### Fixed

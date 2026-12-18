@@ -12,6 +12,10 @@ security:
         dev:
             pattern: ^/(_profiler|_wdt|css|images|js|bundles)/
             security: false
+        # 2.5.0 client API: bearer device tokens checked by the bundle on every request; no session.
+        yopass_api:
+            pattern: ^/api/yopass/v1
+            security: false
         main:
             lazy: true
             provider: app_user_provider

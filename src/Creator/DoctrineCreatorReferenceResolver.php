@@ -46,6 +46,7 @@ final readonly class DoctrineCreatorReferenceResolver implements CreatorReferenc
         private ?CreatorClassPolicy $classes = null,
         private string $userMapping = CreatorMapping::RELATION,
         private YopassEntityManager|YopassDocumentManager|null $ownManager = null,
+        private ?YopassEntityManager $idReferenceManager = null,
     ) {
     }
 
@@ -132,10 +133,16 @@ final readonly class DoctrineCreatorReferenceResolver implements CreatorReferenc
     private function idReference(CreatorId $creator, string $class): object
     {
         if (!$this->registry instanceof ManagerRegistry) {
-            return $creator;
+            // 2.5.0: the custom driver on a relational platform keeps the users it is given, but a bare creator id (the
+            // id-based ports, the client API) becomes a reference on the bundle's own entity manager, as the relation
+            // column needs an entity. Without that manager the id goes through as given.
+            if (!$this->idReferenceManager instanceof YopassEntityManager) {
+                return $creator;
+            }
+            $manager = $this->idReferenceManager->get();
+        } else {
+            $manager = $this->ownManager?->get() ?? $this->registry->getManager($this->managerName);
         }
-
-        $manager = $this->ownManager?->get() ?? $this->registry->getManager($this->managerName);
         if (!$manager instanceof EntityManagerInterface) {
             // MongoDB ODM: the identifier type converts the id when the reference is stored or queried.
             $reference = method_exists($manager, 'getReference') ? $manager->getReference($class, $creator->getId()) : null;

@@ -6,6 +6,7 @@
 - [Public reveal](#public-reveal)
   - [Public reveal page: layout security](#public-reveal-page-layout-security)
 - [Console](#console)
+- [Client API (device tokens)](#client-api-device-tokens)
 - [Custom access control](#custom-access-control)
   - [Route-level checker](#route-level-checker)
   - [Share events (teams, grants, roles)](#share-events-teams-grants-roles)
@@ -91,6 +92,14 @@ php bin/console nowo:yopass:purge-old-shares
 ```
 
 Retention also runs when a user creates a share (their own old shares); it never runs on a list GET. Schedule the command.
+
+## Client API (device tokens)
+
+Since 2.5.0 a desktop app, browser extension or CLI can list and create shares with a bearer token: implement
+`YopassClientPrincipalResolverInterface` (and optionally the context, audience and revoker ports), set
+`nowo_yopass.client_api.principal_resolver` and import the `nowo_yopass_client_api` routes. The client encrypts with
+[PAYLOAD.md](PAYLOAD.md); the server never sees the secret. Full guide: [API.md](API.md). The demo ships a token
+resolver (`demo/symfony8/src/YopassDemo/ClientApi/DemoDeviceTokenResolver.php`) and Playwright round trips.
 
 ## Custom access control
 

@@ -15,6 +15,11 @@ nowo_yopass:
             list: [ROLE_USER]
             revoke: [ROLE_USER]
 
+    # 2.5.0: the client API for device tokens under /api/yopass/v1 (demo tokens: see .env.example).
+    client_api:
+        principal_resolver: App\YopassDemo\ClientApi\DemoDeviceTokenResolver
+        token_revoker: App\YopassDemo\ClientApi\DemoDeviceTokenResolver
+
     # REQ-UI-003: the pages extend the UiKit layouts (nowo_ui_kit.layouts, see nowo_ui_kit.yaml); the CSS stack and the
     # icon set come from nowo_ui_kit. web_ui.layout_template / public_layout_template stay null.
     web_ui:

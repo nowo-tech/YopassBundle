@@ -88,7 +88,7 @@ final class ClientApiRaceTest extends ClientApiKernelTestCase
     public function testAShareRemovedBetweenTheChecksAndTheWriteIsNotFound(): void
     {
         $this->boot();
-        $remove = fn (string $id) => $this->connection()->executeStatement('DELETE FROM yopass_secure_shares WHERE id = ?', [$id]);
+        $remove = fn (string $id): int|string => $this->connection()->executeStatement('DELETE FROM yopass_secure_shares WHERE id = ?', [$id]);
 
         foreach ([['POST', '/revoke', null], ['DELETE', '', null], ['POST', '/extend', ['expiry' => '7d']]] as [$method, $suffix, $body]) {
             $row                        = $this->create();

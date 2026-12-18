@@ -77,6 +77,8 @@ use const PHP_VERSION_ID;
 #[Group('database')]
 final class ConcurrencyDatabaseTest extends TestCase
 {
+    private const CIPHERTEXT = '{"v":1,"mode":"key","box":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}';
+
     private string $url;
 
     /** @var array{host: EntityManager, own: YopassEntityManager, shares: DoctrineOrmShareRepository, retriever: ShareRetriever, logger: ShareAccessLogger, extender: ShareExtender, creator: ShareCreator, revoker: ShareRevoker} */
@@ -162,7 +164,7 @@ final class ConcurrencyDatabaseTest extends TestCase
 
         $result = $this->consume($this->b, $id);
         self::assertSame('ok', $result['status']);
-        self::assertSame('cipher', $result['ciphertext'] ?? null);
+        self::assertSame(self::CIPHERTEXT, $result['ciphertext'] ?? null);
         $this->assertStored($id, 0, 1);
     }
 
@@ -494,7 +496,8 @@ final class ConcurrencyDatabaseTest extends TestCase
     private function data(int $maxReads): ShareCreateData
     {
         $data             = new ShareCreateData();
-        $data->ciphertext = 'cipher';
+        // 2.5.0: the public consume refuses a damaged envelope; a valid envelope v1 is stored.
+        $data->ciphertext = self::CIPHERTEXT;
         $data->maxReads   = $maxReads;
 
         return $data;

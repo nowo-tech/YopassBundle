@@ -52,7 +52,7 @@ final readonly class DoctrineMongoClientIdempotencyStore implements YopassClient
                 'created_at'      => new UTCDateTime($record->getCreatedAt()),
             ]);
         } catch (BulkWriteException $failure) {
-            if (self::isDuplicate($failure)) {
+            if ($this->isDuplicate($failure)) {
                 throw new YopassIdempotencyKeyTakenException($failure);
             }
 
@@ -118,7 +118,7 @@ final readonly class DoctrineMongoClientIdempotencyStore implements YopassClient
         return $this->ownManager->get()->getDocumentDatabase(SecureShareDocument::class)->selectCollection($this->collectionName);
     }
 
-    private static function isDuplicate(BulkWriteException $failure): bool
+    private function isDuplicate(BulkWriteException $failure): bool
     {
         foreach ($failure->getWriteResult()->getWriteErrors() as $error) {
             if ($error->getCode() === self::DUPLICATE_KEY) {

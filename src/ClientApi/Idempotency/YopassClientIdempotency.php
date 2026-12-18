@@ -144,6 +144,7 @@ final readonly class YopassClientIdempotency
      */
     public function purgeExpiredOf(string $tokenId): void
     {
+        // @igor-ignore - Service coordinates I/O (deletes database rows); not unsafe worker singleton state.
         $this->store->removeOlderThan($this->cutoff(), $tokenId);
     }
 
@@ -165,6 +166,7 @@ final readonly class YopassClientIdempotency
      */
     public function purgeExpired(): int
     {
+        // @igor-ignore - Service coordinates I/O (deletes database rows); not unsafe worker singleton state.
         return $this->store->removeOlderThan($this->cutoff());
     }
 

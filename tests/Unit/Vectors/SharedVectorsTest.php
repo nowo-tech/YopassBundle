@@ -8,10 +8,10 @@ use Nowo\YopassBundle\Envelope\ShareEnvelopeV1;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
-use function hash_file;
-use function dirname;
 use function bin2hex;
+use function dirname;
 use function file_get_contents;
+use function hash_file;
 use function json_decode;
 use function json_encode;
 use function sodium_base642bin;

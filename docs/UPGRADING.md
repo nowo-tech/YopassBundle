@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 2.5.0](#to-250)
 - [To 2.4.1](#to-241)
 - [To 2.4.0](#to-240)
 - [To 2.3.0](#to-230)
@@ -135,6 +136,56 @@
   - [Public links](#public-links)
 
 ## Unreleased
+
+## To 2.5.0
+
+From **2.4.x**: `composer update nowo-tech/yopass-bundle`, then `assets:install`. **One schema change**: a new table (or
+MongoDB collection) for the client API's `Idempotency-Key` records. It is created for every relational host, also with
+the client API off, so erasure (`ShareCommands::deleteAllOf()`) and the purge command always find it. No configuration
+change is required; the client API stays off until you set `nowo_yopass.client_api.principal_resolver`
+([API.md](API.md)).
+
+- **Schema** (`doctrine:migrations:diff` produces it; the name follows `table_prefix`, here the default `yopass_`).
+  MySQL 8.0.17+ (MariaDB: `utf8mb4_nopad_bin`; MySQL 5.7 or a `server_version` without a patch number: `utf8mb4_bin`):
+
+  ```sql
+  CREATE TABLE yopass_client_idempotency (token_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, idempotency_key VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, user_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL COLLATE `utf8mb4_0900_bin`, body_hash CHAR(64) NOT NULL, route VARCHAR(16) NOT NULL, share_id VARCHAR(36) DEFAULT NULL, status SMALLINT NOT NULL, created_at DATETIME NOT NULL, INDEX yopass_client_idempotency_created_at_idx (created_at), INDEX yopass_client_idempotency_user_idx (user_id), PRIMARY KEY (token_id, idempotency_key)) DEFAULT CHARACTER SET utf8mb4;
+  ```
+
+  PostgreSQL:
+
+  ```sql
+  CREATE TABLE yopass_client_idempotency (token_id VARCHAR(128) NOT NULL, idempotency_key VARCHAR(128) NOT NULL, user_id VARCHAR(128) NOT NULL, body_hash CHAR(64) NOT NULL, route VARCHAR(16) NOT NULL, share_id VARCHAR(36) DEFAULT NULL, status SMALLINT NOT NULL, created_at TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL, PRIMARY KEY (token_id, idempotency_key));
+  CREATE INDEX yopass_client_idempotency_created_at_idx ON yopass_client_idempotency (created_at);
+  CREATE INDEX yopass_client_idempotency_user_idx ON yopass_client_idempotency (user_id);
+  ```
+
+  SQLite:
+
+  ```sql
+  CREATE TABLE yopass_client_idempotency (token_id VARCHAR(128) NOT NULL, idempotency_key VARCHAR(128) NOT NULL, user_id VARCHAR(128) NOT NULL, body_hash CHAR(64) NOT NULL, route VARCHAR(16) NOT NULL, share_id VARCHAR(36) DEFAULT NULL, status SMALLINT NOT NULL, created_at DATETIME NOT NULL, PRIMARY KEY (token_id, idempotency_key));
+  CREATE INDEX yopass_client_idempotency_created_at_idx ON yopass_client_idempotency (created_at);
+  CREATE INDEX yopass_client_idempotency_user_idx ON yopass_client_idempotency (user_id);
+  ```
+
+  MongoDB: the collection `yopass_client_idempotency` is created on first write (`_id` is a hash of the token id and
+  the key; no index to add). The custom driver on a non-relational platform has no store: the client API cannot be
+  turned on there (the container build fails), the rest of the bundle is unchanged.
+- **Password minimum** (`sharing.min_password_length`, default **8**): the create page now refuses a custom password
+  under 8 Unicode code points (`yopass.error.password_too_short`, all shipped locales; error code
+  `PASSWORD_TOO_SHORT`). Set `0` to keep the old behaviour. Existing shares are not affected.
+- **Ciphertext blanking**: a revoked share, the last read of a share, and (through `nowo:yopass:purge-old-shares`) every
+  expired, revoked or consumed share now have their stored ciphertext emptied while the row stays until retention. A
+  host reading `ciphertext` of inactive shares directly gets an empty string.
+- **Damaged envelopes**: the public consume refuses a stored ciphertext that is not a valid envelope v1 (or a legacy
+  box) without spending a read (`422 {"status":"damaged"}`).
+- **Custom driver + relation mapping**: a bare creator id given to the id-based ports (`ShareCommands::create()`, the
+  client API) now becomes a reference on the bundle's own entity manager instead of reaching your repository as a
+  `CreatorId` (which the relation column could not store). Users given as objects still go through as given.
+- **Events**: `ShareCreatedEvent`, `ShareExtendedEvent`, `ShareRevokedEvent` and `ShareDeletedEvent` gain
+  `getClientOrigin()` / `getChannel()` (trailing optional constructor argument; `null` for the web and the console).
+- **Behind a proxy**: the client API builds share links from the request's origin; set `framework.trusted_hosts` (and
+  `trusted_proxies`) before you turn it on ([SECURITY.md](SECURITY.md)).
 
 ## To 2.4.1
 

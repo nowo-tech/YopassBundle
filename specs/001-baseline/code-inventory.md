@@ -2,7 +2,7 @@
 
 **Baseline spec**: [`spec.md`](spec.md)  
 **Package**: `nowo-tech/yopass-bundle`  
-**Last audited**: 2026-12-17 (2.4.0: re-verified 171/171, runtime settings `Settings/*` mapped (2.3.0, REQ-RUNTIME-004); 2.2.0 (2026-11-25): re-verified 165/165, console banner quiet switch; 2.1.1 id-based ports, private document manager, host-commit relay; 2026-11-16: creator mapping, private entity manager, events, hardening listeners, UiKit pages; audit: `git ls-files src | grep -v '\.test\.ts$' | wc -l` → 153; 2026-11-19: +4 concurrency units, REQ-RUNTIME-003)
+**Last audited**: 2026-12-18 (2.5.0: client API, +35 files, re-verified 206/206; 2.4.0: re-verified 171/171, runtime settings `Settings/*` mapped (2.3.0, REQ-RUNTIME-004); 2.2.0 (2026-11-25): re-verified 165/165, console banner quiet switch; 2.1.1 id-based ports, private document manager, host-commit relay; 2026-11-16: creator mapping, private entity manager, events, hardening listeners, UiKit pages; audit: `git ls-files src | grep -v '\.test\.ts$' | wc -l` → 153; 2026-11-19: +4 concurrency units, REQ-RUNTIME-003)
 
 This file proves that **every production source artifact** under `src/` is referenced by the baseline specification. Test-only files under `tests/` and `*.test.ts` under `src/` are out of Packagist scope. Built assets under `Resources/public/` are documented as Vite/build outputs.
 
@@ -316,6 +316,48 @@ This file proves that **every production source artifact** under `src/` is refer
 | `Settings/YopassRuntimeSettingsSection.php` | Instance Settings section `yopass` | FR-RUNTIME-001 |
 | `Settings/YopassSettings.php` | Declared settings list (runtime vs env-only) | FR-RUNTIME-001 |
 
+## Client API (2.5)
+
+Spec: [`../002-client-api/spec.md`](../002-client-api/spec.md).
+
+| Source file | Spec section | Requirement IDs |
+| --- | --- | --- |
+| `ClientApi/Contract/YopassClientAudiencePolicyInterface.php` | Client API host port | FR-YC-010 – FR-YC-016 |
+| `ClientApi/Contract/YopassClientContextPolicyInterface.php` | Client API host port | FR-YC-010 – FR-YC-016 |
+| `ClientApi/Contract/YopassClientPrincipalResolverInterface.php` | Client API host port | FR-YC-010 – FR-YC-016 |
+| `ClientApi/Contract/YopassClientTokenRevokerInterface.php` | Client API host port | FR-YC-010 – FR-YC-016 |
+| `ClientApi/Contract/YopassModuleForbiddenException.php` | Client API host port | FR-YC-010 – FR-YC-016 |
+| `ClientApi/Idempotency/DoctrineMongoClientIdempotencyStore.php` | Idempotency store and rules | FR-YC-065, FR-YC-066 |
+| `ClientApi/Idempotency/DoctrineOrmClientIdempotencyStore.php` | Idempotency store and rules | FR-YC-065, FR-YC-066 |
+| `ClientApi/Idempotency/YopassClientIdempotency.php` | Idempotency store and rules | FR-YC-065, FR-YC-066 |
+| `ClientApi/Idempotency/YopassClientIdempotencyStoreInterface.php` | Idempotency store and rules | FR-YC-065, FR-YC-066 |
+| `ClientApi/Idempotency/YopassIdempotencyKeyTakenException.php` | Idempotency store and rules | FR-YC-065, FR-YC-066 |
+| `ClientApi/Model/YopassClientAudience.php` | Client API value | FR-YC-011, FR-YC-014, FR-YC-016 |
+| `ClientApi/Model/YopassClientCall.php` | Client API value | FR-YC-011, FR-YC-014, FR-YC-016 |
+| `ClientApi/Model/YopassClientContext.php` | Client API value | FR-YC-011, FR-YC-014, FR-YC-016 |
+| `ClientApi/Model/YopassClientPrincipal.php` | Client API value | FR-YC-011, FR-YC-014, FR-YC-016 |
+| `ClientApi/Model/YopassClientRequest.php` | Client API value | FR-YC-011, FR-YC-014, FR-YC-016 |
+| `ClientApi/Model/YopassClientShareLabels.php` | Client API value | FR-YC-011, FR-YC-014, FR-YC-016 |
+| `ClientApi/YopassClientApiController.php` | Client API controller (eight routes) | FR-YC-040 – FR-YC-048 |
+| `ClientApi/YopassClientApiException.php` | Client API refusal | FR-YC-090 |
+| `ClientApi/YopassClientApiGuard.php` | Client API check order, budgets, context, audit | FR-YC-092, FR-YC-050, FR-YC-013, FR-YC-061 |
+| `ClientApi/YopassClientApiListener.php` | Client API error envelope, 404/405, hardening headers | FR-YC-090, FR-YC-093 |
+| `ClientApi/YopassClientApiRouteLoader.php` | Client API route loader (`nowo_yopass_client_api`) | FR-YC-002 – FR-YC-004 |
+| `ClientApi/YopassClientBody.php` | Client API body reader and member allowlist | FR-YC-042 steps 1–2 |
+| `ClientApi/YopassClientCallAccessor.php` | Checked call for host listeners | FR-YC-014 |
+| `ClientApi/YopassClientRateLimits.php` | Client API budgets | FR-YC-050 |
+| `ClientApi/YopassClientRequestId.php` | Request id (correlation contract) | FR-YC-090 |
+| `ClientApi/YopassClientShareRows.php` | Share rows, link invariants, audience labels | FR-YC-040 rows, FR-YC-016, Y-1, Y-2 |
+| `DependencyInjection/Compiler/ClientApiPortsPass.php` | Client API port checks | FR-YC-010 |
+| `Entity/ClientIdempotencyRecord.php` | Idempotency record entity | FR-YC-065 |
+| `Envelope/ShareEnvelopeV1.php` | Strict envelope v1 validator and canonical encoder | FR-YC-020 – FR-YC-026, FR-YC-096 |
+| `Event/ShareClientOrigin.php` | Client origin on lifecycle events | FR-YC-060 |
+| `Event/YopassClientApiDeniedEvent.php` | Client API refusal audit event | FR-YC-061 |
+| `Repository/CiphertextBlankingShareRepositoryInterface.php` | Ciphertext blanking of unreadable shares | Q-YC-14 |
+| `Resources/assets/src/yopass-password.ts` | Password white space and minimum length (web) | Q-YC-15, Q-YC-16 |
+| `Resources/config/doctrine/shares_and_access_log/ClientIdempotencyRecord.orm.xml` | XML mapping of the idempotency record | FR-YC-065 |
+| `Resources/config/doctrine/shares_only/ClientIdempotencyRecord.orm.xml` | XML mapping of the idempotency record | FR-YC-065 |
+
 ## Coverage summary
 
 | Category | Mapped |
@@ -348,6 +390,7 @@ This file proves that **every production source artifact** under `src/` is refer
 | Frontend helpers, styles and templates | 17 |
 | Id-based ports and private document manager (2.1) | 16 |
 | Runtime settings (2.3) | 6 |
-| **Total** | **171** |
+| Client API (2.5) | 35 |
+| **Total** | **206** |
 
-Audit: `git ls-files src | grep -v '\.test\.ts$' | wc -l` → 171 (co-located `*.test.ts` Vitest files excluded).
+Audit: `git ls-files src | grep -v '\.test\.ts$' | wc -l` → 206 (co-located `*.test.ts` Vitest files excluded).

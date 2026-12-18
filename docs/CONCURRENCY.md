@@ -97,6 +97,17 @@ nowo_yopass:
 - Database lock timeouts are the host's: keep `innodb_lock_wait_timeout` (MySQL / MariaDB) and `lock_timeout`
   (PostgreSQL) short enough that a reveal never waits long.
 
+## Client API (2.5.0)
+
+- **Create**: the `Idempotency-Key` claim is the first statement of the insert's unit of work (ORM), so two concurrent
+  creates with one key commit one share; the other blocks on the unique key and replays the first's `201`, or answers
+  `409 conflict` (`CONFLICT_001`, `Retry-After`) while the first is still open. A failed write rolls the claim back. On
+  MongoDB the claim is a pending record completed after the insert (and released on failure).
+- **Extend, revoke, delete**: the existing conditional writes; a share removed between the checks and the write is the
+  same `404`. Storage conflicts answer the API's JSON envelope through `YopassConflictListener`.
+- **Last read and revoke** blank the ciphertext with a second conditional write right after the one that made the share
+  unreadable; no reader can match the share any more by then.
+
 ## Entity managers and worker mode
 
 - The bundle reads and writes through its **private entity manager** (`YopassEntityManager`, the default since 1.19.0

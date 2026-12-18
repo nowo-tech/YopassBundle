@@ -12,6 +12,7 @@ use Nowo\YopassBundle\ClientApi\Model\YopassClientCall;
 use Nowo\YopassBundle\ClientApi\Model\YopassClientContext;
 use Nowo\YopassBundle\ClientApi\Model\YopassClientPrincipal;
 use Nowo\YopassBundle\ClientApi\Model\YopassClientShareLabels;
+use Nowo\YopassBundle\Event\ShareClientOrigin;
 use Nowo\YopassBundle\Event\ShareCreatedEvent;
 use Nowo\YopassBundle\Event\YopassEvents;
 use Nowo\YopassBundle\Share\ShareView;
@@ -50,7 +51,7 @@ final class TestContextAudiencePolicy implements YopassClientContextPolicyInterf
     public function onCreated(ShareCreatedEvent $event): void
     {
         $origin = $event->getClientOrigin();
-        if ($origin === null) {
+        if (!$origin instanceof ShareClientOrigin) {
             return;
         }
         $this->contexts[$event->getShareId()] = (string) $origin->contextKey;
@@ -96,7 +97,7 @@ final class TestContextAudiencePolicy implements YopassClientContextPolicyInterf
         ];
     }
 
-    public function defaultChoice(YopassClientCall $call): ?string
+    public function defaultChoice(YopassClientCall $call): string
     {
         return 'only-me';
     }

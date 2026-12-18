@@ -17,6 +17,7 @@ use Nowo\TransactionDoctrine\TransientFailureKind;
 use Nowo\TransactionDoctrine\WriteUnit\CommitLedger;
 use Nowo\TransactionDoctrine\WriteUnit\CommitMark;
 use Nowo\TransactionDoctrine\WriteUnit\ConcurrencyConflict;
+use Nowo\YopassBundle\ClientApi\YopassClientApiController;
 use Nowo\YopassBundle\ClientApi\YopassClientApiListener;
 use Nowo\YopassBundle\ClientApi\YopassClientRequestId;
 use Nowo\YopassBundle\Controller\PublicShareController;
@@ -112,14 +113,14 @@ final class YopassConflictListenerTest extends TestCase
         $failure = new DeadlockException(self::driverError('Deadlock', '40001', 1213), null);
         $api     = new YopassClientApiListener(new YopassClientRequestId(), '/api/yopass/v1');
 
-        $answer = $this->response(new YopassConflictListener(clientApiErrors: $api), $failure, $this->request('Nowo\\YopassBundle\\ClientApi\\YopassClientApiController::create'));
+        $answer = $this->response(new YopassConflictListener(clientApiErrors: $api), $failure, $this->request(YopassClientApiController::class . '::create'));
         self::assertSame(409, $answer->getStatusCode());
         $data = $this->json($answer);
         self::assertSame([false, 'conflict', ConflictCode::RETRY_SAFE], [$data['ok'], $data['error'], $data['code']]);
         self::assertIsString($data['request_id']);
         self::assertSame('1', $answer->headers->get('Retry-After'));
 
-        $plain = $this->response(new YopassConflictListener(), $failure, $this->request('Nowo\\YopassBundle\\ClientApi\\YopassClientApiController::revoke'));
+        $plain = $this->response(new YopassConflictListener(), $failure, $this->request(YopassClientApiController::class . '::revoke'));
         self::assertSame(['ok' => false, 'error' => 'conflict', 'code' => ConflictCode::RETRY_SAFE], $this->json($plain));
     }
 

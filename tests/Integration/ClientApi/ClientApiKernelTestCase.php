@@ -20,7 +20,6 @@ use function array_keys;
 use function bin2hex;
 use function count;
 use function extension_loaded;
-use function in_array;
 use function is_array;
 use function is_string;
 use function json_decode;
@@ -296,7 +295,7 @@ abstract class ClientApiKernelTestCase extends TestCase
         self::assertIsArray($row['actions']);
         self::assertSame(['extend', 'revoke', 'delete'], array_keys($row['actions']));
         self::assertSame(12, count($row));
-        self::assertTrue(in_array($row['actions']['extend'], [false], true) || is_array($row['actions']['extend']));
+        self::assertTrue($row['actions']['extend'] === false || is_array($row['actions']['extend']));
         foreach (['created_at', 'expires_at'] as $date) {
             self::assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/', (string) $row[$date]);
         }

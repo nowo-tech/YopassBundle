@@ -310,8 +310,8 @@ final class YopassExtension extends Extension implements PrependExtensionInterfa
 
         // Y-2 (FR-YC-040 rows): `public_path` is `<host prefix>/<id>`; the route must end with its only placeholder.
         $publicPath = $config['web_ui']['path_prefix'] . $config['routes']['public_show']['path'];
-        if (preg_match('#^(/([^/{}?\#%]+|\{_locale\}))*/\{id\}$#D', (string) $publicPath) !== 1) {
-            throw new InvalidConfigurationException(sprintf('nowo_yopass.client_api needs routes.public_show.path to end with "/{id}" as its only share placeholder ({_locale} allowed in the prefix), without query, fragment or %%-escape (the client API rows link to "<prefix>/<id>"), got "%s".', (string) $publicPath));
+        if (preg_match('#^(/([^/{}?\#%]+|\{_locale\}))*/\{id\}$#D', $publicPath) !== 1) {
+            throw new InvalidConfigurationException(sprintf('nowo_yopass.client_api needs routes.public_show.path to end with "/{id}" as its only share placeholder ({_locale} allowed in the prefix), without query, fragment or %%-escape (the client API rows link to "<prefix>/<id>"), got "%s".', $publicPath));
         }
 
         if (!interface_exists($this->rateLimiterInterface)) {
@@ -695,6 +695,10 @@ final class YopassExtension extends Extension implements PrependExtensionInterfa
             $container->setAlias(ShareRepositoryInterface::class, $repositoryId);
             // The host repository receives the users as given (no Doctrine manager to build references on).
             $this->registerCreatorReferenceResolver($container, $userClass, null, null, $config['user_mapping']);
+            if ($container->hasDefinition(YopassEntityManager::class)) {
+                // 2.5.0: a bare creator id (id-based ports, client API) becomes a reference on the bundle's own manager.
+                $container->getDefinition(DoctrineCreatorReferenceResolver::class)->setArgument('$idReferenceManager', new Reference(YopassEntityManager::class));
+            }
 
             return;
         }

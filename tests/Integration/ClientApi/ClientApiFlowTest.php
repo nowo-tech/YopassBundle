@@ -20,6 +20,7 @@ use Nowo\YopassBundle\Repository\ShareRepositoryInterface;
 use Nowo\YopassBundle\Tests\Support\ClientApi\QueryCounter;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 use function array_column;
 use function count;
@@ -325,7 +326,7 @@ final class ClientApiFlowTest extends ClientApiKernelTestCase
 
         foreach ([...$file['vectors'], ...$file['acceptedEdge']] as $vector) {
             $payload = (string) ($vector['envelope'] ?? $vector['payload']);
-            $row     = $this->create(payload: $payload, extra: ['max_reads' => 1]);
+            $row     = $this->create(extra: ['max_reads' => 1], payload: $payload);
 
             $consume = $this->call('POST', '/share/' . $row['id'] . '/consume', null, context: null);
             self::assertSame(200, $consume->getStatusCode(), (string) $consume->getContent());
@@ -365,11 +366,11 @@ final class ClientApiFlowTest extends ClientApiKernelTestCase
     {
         $this->boot(['shares' => ['list_page_size' => 50]]);
         $this->create();
-        $one = $this->countQueries(fn () => $this->call('GET', 'shares'));
+        $one = $this->countQueries(fn (): Response => $this->call('GET', 'shares'));
         for ($i = 0; $i < 49; ++$i) {
             $this->insertShare('ann');
         }
-        $fifty = $this->countQueries(fn () => $this->call('GET', 'shares'));
+        $fifty = $this->countQueries(fn (): Response => $this->call('GET', 'shares'));
 
         self::assertSame(50, self::json($this->call('GET', 'shares'))['total']);
         self::assertSame($one, $fifty, 'SC-004: same number of queries for 1 and 50 rows');

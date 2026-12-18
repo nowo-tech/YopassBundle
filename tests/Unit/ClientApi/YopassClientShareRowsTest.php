@@ -87,7 +87,7 @@ final class YopassClientShareRowsTest extends TestCase
     private function guard(bool $grant): ShareAccessGuardInterface
     {
         return new class($grant) implements ShareAccessGuardInterface {
-            public function __construct(private bool $grant)
+            public function __construct(private readonly bool $grant)
             {
             }
 

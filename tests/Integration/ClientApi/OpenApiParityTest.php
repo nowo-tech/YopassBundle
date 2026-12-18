@@ -33,7 +33,7 @@ final class OpenApiParityTest extends ClientApiKernelTestCase
     public function testRoutesAndMethodsMatchBothWays(): void
     {
         $document = [];
-        foreach (self::document()['paths'] as $path => $operations) {
+        foreach ($this->document()['paths'] as $path => $operations) {
             foreach (array_keys($operations) as $method) {
                 if ($method !== 'parameters') {
                     $document[] = strtolower($method) . ' ' . $path;
@@ -52,7 +52,7 @@ final class OpenApiParityTest extends ClientApiKernelTestCase
 
     public function testErrorCodesMatchTheSourceAndTheSpec(): void
     {
-        $enum = self::document()['components']['schemas']['ErrorCode']['enum'];
+        $enum = $this->document()['components']['schemas']['ErrorCode']['enum'];
         sort($enum);
 
         // Every code the source can answer: literal refusals plus the codes built from a variable.
@@ -86,14 +86,14 @@ final class OpenApiParityTest extends ClientApiKernelTestCase
     public function testTheRealAnswersHoldExactlyTheDocumentedMembers(): void
     {
         $this->boot();
-        $schemas = self::document()['components']['schemas'];
+        $schemas = $this->document()['components']['schemas'];
 
         $options = self::json($this->call('GET', 'options'));
-        self::assertSame(self::sorted($schemas['Options']['required']), self::sorted(array_keys($options)));
+        self::assertSame($this->sorted($schemas['Options']['required']), $this->sorted(array_keys($options)));
 
         $row = $this->create();
-        self::assertSame(self::sorted($schemas['ShareRow']['required']), self::sorted(array_keys($row)));
-        self::assertSame(self::sorted($schemas['ShareList']['required']), self::sorted(array_keys(self::json($this->call('GET', 'shares')))));
+        self::assertSame($this->sorted($schemas['ShareRow']['required']), $this->sorted(array_keys($row)));
+        self::assertSame($this->sorted($schemas['ShareList']['required']), $this->sorted(array_keys(self::json($this->call('GET', 'shares')))));
 
         $error = self::json($this->call('GET', 'shares/nope'));
         foreach ($schemas['Error']['required'] as $member) {
@@ -110,7 +110,7 @@ final class OpenApiParityTest extends ClientApiKernelTestCase
     /**
      * @return array<string, mixed>
      */
-    private static function document(): array
+    private function document(): array
     {
         $document = Yaml::parseFile(dirname(__DIR__, 3) . '/docs/openapi/yopass-client-v1.yaml');
         self::assertIsArray($document, sprintf('%s parses', 'docs/openapi/yopass-client-v1.yaml'));
@@ -123,7 +123,7 @@ final class OpenApiParityTest extends ClientApiKernelTestCase
      *
      * @return list<string>
      */
-    private static function sorted(mixed $values): array
+    private function sorted(mixed $values): array
     {
         $values = is_array($values) ? array_values($values) : [];
         sort($values);

@@ -14,10 +14,12 @@ use Nowo\YopassBundle\ClientApi\YopassClientApiController;
 use Nowo\YopassBundle\ClientApi\YopassClientApiGuard;
 use Nowo\YopassBundle\ClientApi\YopassClientApiRouteLoader;
 use Nowo\YopassBundle\ClientApi\YopassClientRateLimits;
+use Nowo\YopassBundle\Creator\DoctrineCreatorReferenceResolver;
 use Nowo\YopassBundle\DependencyInjection\Compiler\ClientApiPortsPass;
 use Nowo\YopassBundle\DependencyInjection\Configuration;
 use Nowo\YopassBundle\DependencyInjection\YopassExtension;
 use Nowo\YopassBundle\Doctrine\SecureShareMetadataListener;
+use Nowo\YopassBundle\Doctrine\YopassEntityManager;
 use Nowo\YopassBundle\Service\ShareCommands;
 use Nowo\YopassBundle\Tests\Support\ClientApi\TestPrincipalResolver;
 use PHPUnit\Framework\TestCase;
@@ -86,6 +88,11 @@ final class YopassExtensionClientApiTest extends TestCase
         $custom    = ['database' => ['driver' => 'custom', 'platform' => 'mongodb', 'repository' => 'app.repository']];
         $container = $this->load($custom);
         self::assertFalse($container->hasDefinition(DoctrineOrmClientIdempotencyStore::class));
+        self::assertNull($container->getDefinition(DoctrineCreatorReferenceResolver::class)->getArguments()['$idReferenceManager'] ?? null);
+
+        // On a relational platform a bare creator id becomes a reference on the bundle's own entity manager.
+        $relational = $this->load(['database' => ['driver' => 'custom', 'platform' => 'mysql', 'repository' => 'app.repository']]);
+        self::assertSame(YopassEntityManager::class, (string) $relational->getDefinition(DoctrineCreatorReferenceResolver::class)->getArgument('$idReferenceManager'));
 
         $this->expectException(InvalidConfigurationException::class);
         $this->expectExceptionMessage('database.driver "custom" with platform "mongodb" has none');
@@ -135,7 +142,7 @@ final class YopassExtensionClientApiTest extends TestCase
         foreach ([['prefix' => 'api'], ['context_header' => 'X Context'], ['module_name' => 'Yopass'], ['idempotency_ttl' => '10 minutes']] as $broken) {
             try {
                 (new Processor())->processConfiguration(new Configuration(), [['user_class' => 'App\\Entity\\User', 'client_api' => $broken]]);
-                self::fail('refused: ' . (string) json_encode($broken));
+                self::fail('refused: ' . json_encode($broken));
             } catch (InvalidConfigurationException) {
                 $this->addToAssertionCount(1);
             }

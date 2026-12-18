@@ -27,6 +27,7 @@ All options live under the `nowo_yopass` root key in `config/packages/nowo_yopas
 - [Web UI (UiKit page contract)](#web-ui-uikit-page-contract)
   - [Create mode](#create-mode)
   - [Host layout integration](#host-layout-integration)
+- [Client API (2.5.0)](#client-api-250)
 - [Conflict response (concurrency)](#conflict-response-concurrency)
 - [Events after the application's commit](#events-after-the-applications-commit)
 - [Other options](#other-options)
@@ -216,6 +217,7 @@ nowo_yopass:
 | `sharing.default_embed_in_url` | `false` | When true (and embedding is allowed), the "share created" page lists the one-click link first. With false it comes after the short link and the key. |
 | `sharing.allow_embed_in_url` | `true` | When true, the created page offers a one-click link with the key in the URL fragment (`#decrypt_key=`, never sent to the server) and the manage preview embeds the stored key in its public link. When false, only the short link and the key are shown (send them on separate channels). Up to 1.8.0 both options had no effect. |
 | `sharing.show_remember_notice` | `true` | Post-create security reminder. |
+| `sharing.min_password_length` | `8` | Since 2.5.0: minimum custom password length in Unicode code points (0–128; `0` disables the check). Enforced by the create page and published to API clients. |
 
 ### Public link formats
 
@@ -632,6 +634,28 @@ nowo_ui_kit:
 
 Form fields carry the `nowo-ui-input` hook (FormKit profile `yopass`, which the host may redefine); the host form
 theme (`twig.form_themes` or the FormKit `css_framework`) adds the framework classes.
+
+## Client API (2.5.0)
+
+Off (no route) until `principal_resolver` is set. Contract and host guide: [API.md](API.md).
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `client_api.principal_resolver` | `null` | Service id implementing `YopassClientPrincipalResolverInterface`. Turns the API on. |
+| `client_api.context_policy` | `null` | Service id implementing `YopassClientContextPolicyInterface` (tenants). |
+| `client_api.audience_policy` | `null` | Service id implementing `YopassClientAudiencePolicyInterface` ("shared with"). |
+| `client_api.token_revoker` | `null` | Service id implementing `YopassClientTokenRevokerInterface` (`POST /logout`). |
+| `client_api.prefix` | `/api` | Path prefix; routes live under `<prefix>/yopass/v1`. `""` or lower-case segments. |
+| `client_api.context_header` | `X-Yopass-Context` | Header carrying the context key. |
+| `client_api.module_name` | `yopass` | `module` member of `403 module_forbidden`. |
+| `client_api.idempotency_ttl` | `24 hours` | Lifetime of `Idempotency-Key` records (at least 1 hour). |
+| `client_api.limits.per_ip_per_minute` | `300` | Requests per IP (IPv6 per /64) before the token is resolved; `0` = off. |
+| `client_api.limits.per_token_per_minute` | `60` | Requests per token. |
+| `client_api.limits.writes_per_token_per_minute` | `30` | Creates, extends, revokes and deletes per token. |
+| `client_api.limits.creates_per_person_per_minute` | `10` | Creates per person (all their tokens). |
+| `client_api.limits.logout_per_token_per_minute` | `10` | Logouts per token. |
+
+Requires `symfony/rate-limiter`, the `cache.app` pool, and `routes.public_show.path` ending with `/{id}`.
 
 ## Conflict response (concurrency)
 
