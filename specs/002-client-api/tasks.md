@@ -1,14 +1,13 @@
 # Tasks: client API for device tokens (2.5.0) and the web password fix (2.4.1)
 
 **Input**: [`spec.md`](spec.md), [`plan.md`](plan.md), [`payload-contract.md`](payload-contract.md)
-**Status**: not started — blocked on the owner's answers to Q-YC-1 … Q-YC-17 (spec §Open questions)
+**Status**: decisions taken (owner, 2026-12-18: Q-YC-1 … Q-YC-17 all as recommended); 2.4.1 in progress
 
 Format: `[ID] [P?] [Story] Description` — `[P]` can run in parallel (different files).
 
 ## Phase 0: Decisions
 
-- [ ] T000 Record the owner's Q-YC answers in `spec.md` (Clarifications) and adjust FR / JSON where an answer differs
-      from the recommendation
+- [x] T000 Record the owner's Q-YC answers in `spec.md` (all as recommended, 2026-12-18)
 
 ## Phase 1: 2.4.1 patch — web password bug and the release gate (Q-YC-16 A)
 

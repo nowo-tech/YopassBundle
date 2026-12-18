@@ -3,7 +3,8 @@
 **Feature Branch**: `spec/client-api`
 **Created**: 2026-12-18 · **Revised**: 2026-12-18 (client contract points Q-SEC-1 … 30, envelope correction, owner
 decisions OD-2 / OD-9, web password trim bug)
-**Status**: Draft — waiting for the owner's answers to [Q-YC-1 … Q-YC-17](#open-questions-for-the-owner)
+**Status**: Draft — design decided: the owner accepted Q-YC-1 … Q-YC-17 as recommended on 2026-12-18
+([§Decisions](#owner-decisions-on-the-q-yc-questions-2026-12-18)); 2.4.1 (Q-YC-16) built first
 **Package**: `nowo-tech/yopass-bundle` (current release 2.4.0; this spec targets **2.5.0**, a minor: the API is off by
 default and no public signature changes; a **2.4.1** patch for the web password bug is proposed in
 [Q-YC-16](#q-yc-16--241-patch-for-the-web-password-bug))
@@ -43,11 +44,11 @@ a written contract ([`payload-contract.md`](payload-contract.md)) with shared te
   password by another channel. The API needs nothing about fragments for password mode: it returns the plain `url` in
   both modes and never builds a link with key material.
 - **OD-9 — Password rules on the client.** The client refuses a password with leading or trailing white space and one
-  under 8 characters. The server never sees the password and cannot enforce either; a minimum length on the web is
-  [Q-YC-15](#q-yc-15--minimum-password-length-on-the-web).
+  under 8 characters. The server never sees the password and cannot enforce either; the web minimum (8, setting
+  `sharing.min_password_length`) was decided in [Q-YC-15](#q-yc-15--minimum-password-length-on-the-web).
 - **Web password trim bug — direction decided: refuse surrounding white space on create.** See
   [§Web password bug](#web-password-bug-found-while-writing-this-spec); only the release vehicle and the rescue of
-  existing shares remain open ([Q-YC-16](#q-yc-16--241-patch-for-the-web-password-bug)).
+  existing shares were open, decided 2026-12-18 ([Q-YC-16](#q-yc-16--241-patch-for-the-web-password-bug)).
 
 ---
 
@@ -289,7 +290,7 @@ no-store, private`, `Pragma: no-cache`, `X-Content-Type-Options: nosniff`, `Refe
   "modes": ["key", "password"],
   "default_mode": "key",
   "allow_custom_password": true,
-  "min_password_length": null,
+  "min_password_length": 8,
   "allow_embed_in_url": true,
   "default_embed_in_url": false,
   "show_remember_notice": true,
@@ -322,7 +323,7 @@ no-store, private`, `Pragma: no-cache`, `X-Content-Type-Options: nosniff`, `Refe
   `can_revoke` / `can_delete` = policy `canRevoke` ∧ `canWrite` (rows still decide per share).
 - `modes` lists `password` only while `allow_custom_password` is true; `default_mode` from `default_encryption`
   (`auto` → `key`). `allow_embed_in_url` / `default_embed_in_url` concern key mode only (OD-2).
-- `min_password_length`: `null` unless Q-YC-15 adds a setting.
+- `min_password_length`: `sharing.min_password_length` (default 8, Q-YC-15).
 - `expiry_options[].seconds` = the interval measured from now. Labels: the bundle's translations
   (`yopass.expires.<id>`) negotiated from `Accept-Language`, fallback `en`.
 - `max_payload_bytes` = `max_ciphertext_bytes`; `max_secret_chars` = `max_secret_chars` (client-side only);
@@ -619,17 +620,44 @@ How each client contract point (Q-SEC-1 … 30) is answered.
 
 ---
 
-## Open questions for the owner
+## Owner decisions on the Q-YC questions (2026-12-18)
 
-Each lists options and a recommendation; "all as recommended" is a valid answer.
+The owner accepted every question below as recommended on 2026-12-18. Each question keeps its options for the record;
+the line **Decided** under it is binding.
+
+| Q-YC | Decision (owner, 2026-12-18) |
+|---|---|
+| 1 | A — the web's list in the request's context |
+| 2 | A — FR-YC-050 defaults, configurable, published |
+| 3 | A — optional audience port; the bundle stores no audience |
+| 4 | A — password mode while `allow_custom_password` is true |
+| 5 | A — minimum 41 decoded box bytes |
+| 6 | A — snake_case |
+| 7 | A — `UserRef` from the principal; the default checker decides on its roles without a token user |
+| 8 | A — plain URL on every row |
+| 9 | A — `ShareClientOrigin{channel, tokenId, contextKey, audience}` |
+| 10 | A — `Idempotency-Key` required on create, new store |
+| 11 | A — `POST /logout` with the optional revoker |
+| 12 | A — `client_api.module_name`, default `yopass` |
+| 13 | A — context header required on every route with a policy |
+| 14 | A — blank the ciphertext on revoke, last read and (purge) expiry |
+| 15 | A — `sharing.min_password_length`, default 8 |
+| 16 | A — 2.4.1 now: refuse surrounding white space on create, reveal as typed then trimmed, keep the first read's ciphertext for retries |
+| 17 | A — show / consume refuse a malformed stored envelope without spending a read (2.5.0) |
+
+## Questions as asked (decided 2026-12-18)
 
 ### Q-YC-1 — What `GET /shares` lists
+
+**Decided** 2026-12-18 (owner): **A**, as recommended.
 
 - **A** The web's list (`ShareLister` with the host's list listeners: own shares plus those shared with the person's
   organisation / projects), then `includes()`. *(recommended: one rule, no drift)*
 - **B** Only the principal's own shares.
 
 ### Q-YC-2 — Rate-limit numbers
+
+**Decided** 2026-12-18 (owner): **A**, as recommended.
 
 - **A** FR-YC-050 defaults (300/min IP, 60/min token, 30/min writes per token, 10 creates/min per person, 10
   logouts/min per token), configurable, published. *(recommended)*
@@ -638,11 +666,15 @@ Each lists options and a recommendation; "all as recommended" is a valid answer.
 
 ### Q-YC-3 — Audience model
 
+**Decided** 2026-12-18 (owner): **A**, as recommended.
+
 - **A** Optional audience port; the bundle validates against the choices and hands the value to the host on
   `share_created`; it stores nothing. *(recommended: the audience is a host concept today)*
 - **B** A stored audience column and a generic model in the bundle (migration, both drivers).
 
 ### Q-YC-4 — Password mode through the API
+
+**Decided** 2026-12-18 (owner): **A**, as recommended.
 
 - **A** Allowed while `sharing.allow_custom_password` is true (the web's switch), listed in `modes`. *(recommended)*
 - **B** Key mode only in v1.
@@ -650,17 +682,23 @@ Each lists options and a recommendation; "all as recommended" is a valid answer.
 
 ### Q-YC-5 — Minimum box length
 
+**Decided** 2026-12-18 (owner): **A**, as recommended.
+
 - **A** 41 decoded bytes (nonce + MAC + at least one plaintext byte). *(recommended: an empty plaintext can never
   reveal; any real text payload is ≥ 66 bytes)*
 - **B** 40 bytes (the client plan's figure).
 
 ### Q-YC-6 — JSON field names
 
+**Decided** 2026-12-18 (owner): **A**, as recommended.
+
 - **A** snake_case (`max_reads`, `expires_at`, `can_create`). *(recommended: the consuming client's contract and the
   host's other device APIs use it)*
 - **B** camelCase as ChatKit.
 
 ### Q-YC-7 — The access policy without a security token
+
+**Decided** 2026-12-18 (owner): **A**, as recommended.
 
 The role-based default `ConfigurableYopassAccessChecker` reads the security token's roles; the stateless API has none.
 
@@ -671,17 +709,23 @@ The role-based default `ConfigurableYopassAccessChecker` reads the security toke
 
 ### Q-YC-8 — `url` on list rows
 
+**Decided** 2026-12-18 (owner): **A**, as recommended.
+
 - **A** Every row carries the plain public URL. *(recommended: it opens nothing without the key or password, and lets
   the client copy a password-mode link again)*
 - **B** Only on the create answer.
 
 ### Q-YC-9 — What the events carry
 
+**Decided** 2026-12-18 (owner): **A**, as recommended.
+
 - **A** `ShareClientOrigin{channel, tokenId, contextKey, audience}`. *(recommended: the audit needs "via …", the
   device and the audience)*
 - **B** `channel` only; the rest through the accessor.
 
 ### Q-YC-10 — Idempotency on create
+
+**Decided** 2026-12-18 (owner): **A**, as recommended.
 
 - **A** `Idempotency-Key` **required** on create, optional on extend / revoke / delete; per token, 24 h; same body →
   replay `201` with the current row; another body → `422 idempotency_key_reused`; a new bundle table / collection
@@ -691,22 +735,30 @@ The role-based default `ConfigurableYopassAccessChecker` reads the security toke
 
 ### Q-YC-11 — Logout route
 
+**Decided** 2026-12-18 (owner): **A**, as recommended.
+
 - **A** `POST /logout` with the optional revoker port, `204` for any token. *(recommended: the client plan asks for
   it, as the other device APIs have)*
 - **B** No route; the host's sign-out cascade only.
 
 ### Q-YC-12 — `module_forbidden` module name
 
+**Decided** 2026-12-18 (owner): **A**, as recommended.
+
 - **A** `client_api.module_name`, default `yopass`. *(recommended)*
 - **B** Fixed `yopass`.
 
 ### Q-YC-13 — Context header for bound tokens
+
+**Decided** 2026-12-18 (owner): **A**, as recommended.
 
 - **A** With a policy the header is required on every route, bound tokens included (it must equal the bound key).
   *(recommended: the client sends it always; one rule)*
 - **B** Bound tokens may omit it (ChatKit's rule).
 
 ### Q-YC-14 — Blank the ciphertext when a share can no longer be read
+
+**Decided** 2026-12-18 (owner): **A**, as recommended.
 
 - **A** Revoke and the last read set `ciphertext` to `''` in the same conditional write; expired shares are blanked by
   the purge command; the row (metadata) stays until retention. *(recommended: data minimisation; nothing can read it
@@ -716,6 +768,8 @@ The role-based default `ConfigurableYopassAccessChecker` reads the security toke
 
 ### Q-YC-15 — Minimum password length on the web
 
+**Decided** 2026-12-18 (owner): **A**, as recommended.
+
 The server never sees the password; only the web page and clients can check it. Clients refuse < 8 (OD-9).
 
 - **A** New setting `sharing.min_password_length` (default **8**), enforced by the web create page and published in
@@ -724,6 +778,8 @@ The server never sees the password; only the web page and clients can check it. 
 - **C** No web minimum.
 
 ### Q-YC-16 — 2.4.1 patch for the web password bug
+
+**Decided** 2026-12-18 (owner): **A**, as recommended.
 
 The fix direction is decided (refuse surrounding white space on create). Open: when, and whether to rescue existing
 shares.
@@ -738,6 +794,8 @@ shares.
 - **C** Everything in 2.5.0.
 
 ### Q-YC-17 — Validate the stored envelope before a read is spent
+
+**Decided** 2026-12-18 (owner): **A**, as recommended.
 
 - **A** In 2.5.0, the show page and the consume refuse, **without** spending a read, a stored ciphertext that is
   neither a valid v1 envelope (FR-YC-021 – 023) nor a legacy bare box; the page says the share is damaged.

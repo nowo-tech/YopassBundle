@@ -1,14 +1,14 @@
 # Implementation Plan: client API for device tokens (2.5.0)
 
-**Branch**: `spec/client-api` (spec only; implementation on its own branch after the owner answers Q-YC-1 … Q-YC-17)
+**Branch**: `spec/client-api` (spec only; the owner accepted Q-YC-1 … Q-YC-17 as recommended on 2026-12-18)
 **Date**: 2026-12-18 · **Spec**: [`spec.md`](spec.md) · **Tasks**: [`tasks.md`](tasks.md)
 
 ## Summary
 
 Add a stateless bearer JSON API at `<prefix>/yopass/v1`, modelled on ChatKitBundle's client API v1 (guard, call
 attribute, ports, error envelope, OpenAPI parity test), calling the bundle's existing share services so the access
-rules and the units of work stay those of the web. The plan assumes every Q-YC is answered as recommended; a
-different answer changes only the unit named in the question.
+rules and the units of work stay those of the web. The plan follows the
+owner's decisions (Q-YC-1 … Q-YC-17 as recommended, 2026-12-18).
 
 ## Technical context
 
