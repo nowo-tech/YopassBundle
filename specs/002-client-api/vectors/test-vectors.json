@@ -1,0 +1,113 @@
+{
+    "generator": "php 8.4.28 ext-sodium (libsodium 1.0.22)",
+    "vectors": [
+        {
+            "id": "key-ascii",
+            "mode": "key",
+            "text": "correct horse battery staple",
+            "plaintextJson": "{\"kind\":\"text\",\"text\":\"correct horse battery staple\"}",
+            "plaintextHex": "7b226b696e64223a2274657874222c2274657874223a22636f727265637420686f727365206261747465727920737461706c65227d",
+            "keyHex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+            "keyFragment": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+            "nonceHex": "404142434445464748494a4b4c4d4e4f5051525354555657",
+            "boxDecodedLength": 93,
+            "box": "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXYbgSu5SwrNKx9GpZ6esONjE1PhBUNZkQ5C0UGRyrdtO6Uj4gT3l9q4unUK+araM8u0YadM7Vp3AtKW4AEYEuTvDYRk/a",
+            "envelope": "{\"v\":1,\"mode\":\"key\",\"box\":\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXYbgSu5SwrNKx9GpZ6esONjE1PhBUNZkQ5C0UGRyrdtO6Uj4gT3l9q4unUK+araM8u0YadM7Vp3AtKW4AEYEuTvDYRk/a\"}"
+        },
+        {
+            "id": "key-utf8",
+            "mode": "key",
+            "text": "pässwörd ✓ 🔐 a/b+c",
+            "plaintextJson": "{\"kind\":\"text\",\"text\":\"pässwörd ✓ 🔐 a/b+c\"}",
+            "plaintextHex": "7b226b696e64223a2274657874222c2274657874223a2270c3a4737377c3b6726420e29c9320f09f949020612f622b63227d",
+            "keyHex": "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+            "keyFragment": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8",
+            "nonceHex": "000102030405060708090a0b0c0d0e0f1011121314151617",
+            "boxDecodedLength": 90,
+            "box": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYX+B+XhqBr0sIozPH+7jaCJ/y83iG+W3NKXvCJEwUtUjZ9/IAV4X6u5wdIfrY/9G2nZNnm8aKcsgzzsm1LFThSeJ9j",
+            "envelope": "{\"v\":1,\"mode\":\"key\",\"box\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYX+B+XhqBr0sIozPH+7jaCJ/y83iG+W3NKXvCJEwUtUjZ9/IAV4X6u5wdIfrY/9G2nZNnm8aKcsgzzsm1LFThSeJ9j\"}"
+        },
+        {
+            "id": "password-ascii",
+            "mode": "password",
+            "text": "db: s3cr3t",
+            "plaintextJson": "{\"kind\":\"text\",\"text\":\"db: s3cr3t\"}",
+            "plaintextHex": "7b226b696e64223a2274657874222c2274657874223a2264623a20733363723374227d",
+            "password": "correct horse battery staple",
+            "passwordUtf8Hex": "636f727265637420686f727365206261747465727920737461706c65",
+            "saltHex": "101112131415161718191a1b1c1d1e1f",
+            "salt": "EBESExQVFhcYGRobHB0eHw==",
+            "argon2id": {
+                "alg": "argon2id13 (crypto_pwhash_ALG_ARGON2ID13 = ALG_DEFAULT)",
+                "opslimit": 2,
+                "memlimitBytes": 67108864,
+                "outputBytes": 32
+            },
+            "derivedKeyHex": "0be384fb4d3f1fe71cd986af0ffd7652da210c2eb7528e4ec61d95b53e47aa0a",
+            "nonceHex": "606162636465666768696a6b6c6d6e6f7071727374757677",
+            "boxDecodedLength": 75,
+            "box": "YGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3Oj8O293nPqZF2fTNPMgi2rzU8mrJU8esfEq31qDeu0iCDyVTROZNPSks9Vtc60kA94zk",
+            "envelope": "{\"v\":1,\"mode\":\"password\",\"salt\":\"EBESExQVFhcYGRobHB0eHw==\",\"box\":\"YGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3Oj8O293nPqZF2fTNPMgi2rzU8mrJU8esfEq31qDeu0iCDyVTROZNPSks9Vtc60kA94zk\"}"
+        },
+        {
+            "id": "password-utf8",
+            "mode": "password",
+            "text": "línea 1\nlínea 2",
+            "plaintextJson": "{\"kind\":\"text\",\"text\":\"línea 1\\nlínea 2\"}",
+            "plaintextHex": "7b226b696e64223a2274657874222c2274657874223a226cc3ad6e656120315c6e6cc3ad6e65612032227d",
+            "password": "pässwörd",
+            "passwordUtf8Hex": "70c3a4737377c3b67264",
+            "saltHex": "202122232425262728292a2b2c2d2e2f",
+            "salt": "ICEiIyQlJicoKSorLC0uLw==",
+            "argon2id": {
+                "alg": "argon2id13 (crypto_pwhash_ALG_ARGON2ID13 = ALG_DEFAULT)",
+                "opslimit": 2,
+                "memlimitBytes": 67108864,
+                "outputBytes": 32
+            },
+            "derivedKeyHex": "f19885f6d26bb11e774ed4331a7b8000c3f40a7ded661d54787a621b22f2dd39",
+            "nonceHex": "808182838485868788898a8b8c8d8e8f9091929394959697",
+            "boxDecodedLength": 83,
+            "box": "gIGCg4SFhoeIiYqLjI2Oj5CRkpOUlZaXSE6ziaU1Yf3VUmpqrghnd29fkl27X4z+2pLLivjl3NrguqNL7a1Lik1fFjFD/XRQzNHIRn3cldrMmNY=",
+            "envelope": "{\"v\":1,\"mode\":\"password\",\"salt\":\"ICEiIyQlJicoKSorLC0uLw==\",\"box\":\"gIGCg4SFhoeIiYqLjI2Oj5CRkpOUlZaXSE6ziaU1Yf3VUmpqrghnd29fkl27X4z+2pLLivjl3NrguqNL7a1Lik1fFjFD/XRQzNHIRn3cldrMmNY=\"}"
+        }
+    ],
+    "invalid": [
+        {
+            "id": "too-short",
+            "reason": "decoded 39 bytes < 40 (nonce 24 + MAC 16)",
+            "box": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUm"
+        },
+        {
+            "id": "exactly-mac",
+            "reason": "decoded 40 bytes: nonce + MAC, empty plaintext (refused: minimum is 41)",
+            "box": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJw=="
+        },
+        {
+            "id": "urlsafe-variant",
+            "reason": "URL-safe alphabet in the box (box uses the standard alphabet with padding)",
+            "box": "-_z9_v8AAQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2"
+        },
+        {
+            "id": "no-padding",
+            "reason": "padding stripped",
+            "box": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJyg"
+        },
+        {
+            "id": "whitespace",
+            "reason": "line break inside the base64",
+            "box": "QEFCQ0RFRkdISUpLTE1O\nT1BRUlNUVVZXYbgSu5SwrNKx9GpZ6esONjE1PhBUNZkQ5C0UGRyrdtO6Uj4gT3l9q4unUK+araM8u0YadM7Vp3AtKW4AEYEuTvDYRk/a"
+        },
+        {
+            "id": "not-base64",
+            "reason": "characters outside the alphabet",
+            "box": "not base64!"
+        },
+        {
+            "id": "salt-short",
+            "reason": "password mode salt decodes to 15 bytes",
+            "salt": "AAECAwQFBgcICQoLDA0O",
+            "box": "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXYbgSu5SwrNKx9GpZ6esONjE1PhBUNZkQ5C0UGRyrdtO6Uj4gT3l9q4unUK+araM8u0YadM7Vp3AtKW4AEYEuTvDYRk/a"
+        }
+    ]
+}
