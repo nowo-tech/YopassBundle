@@ -57,7 +57,9 @@ function demoPlatformRules(): string[] {
   main.querySelectorAll('form').forEach((f) => {
     if (f.querySelector('input:not([type="hidden"]), select, textarea') && !carded(f) && !skip(f) && !f.closest('table')) issues.push('form-outside-card');
   });
-  const primaries = [...main.querySelectorAll('.nowo-ui-btn--primary')].filter((b) => visible(b) && !b.closest('table, dialog, [data-nowo-ui-region="filters"], .nowo-ui-filters, form'));
+  // UiKit CARD-PRIMARY (2.86, used since Yopass 2.4.0 UM-8): the list card repeats the page header's primary action as a
+  // marked copy (`data-nowo-ui-card-primary`); it is the same action, not a second primary.
+  const primaries = [...main.querySelectorAll('.nowo-ui-btn--primary')].filter((b) => visible(b) && !b.matches('[data-nowo-ui-card-primary]') && !b.closest('table, dialog, [data-nowo-ui-region="filters"], .nowo-ui-filters, form'));
   if (primaries.length > 1) issues.push(`primary-buttons:${primaries.length}`);
   const header = main.querySelector('.nowo-ui-page-header');
   const flashes = main.querySelector('.nowo-ui-flashes');

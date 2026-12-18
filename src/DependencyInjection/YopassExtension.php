@@ -483,6 +483,9 @@ final class YopassExtension extends Extension implements PrependExtensionInterfa
 
             if ($this->isRelationalPlatform((string) $database['platform'])) {
                 $this->registerOrmShareRepository($container, $database, $storageName, $userClass, $config);
+                // 2.4.2 (ZMO-L3): the read and its access log row in one transaction on the bundle's own manager, as
+                // with the ORM driver. It covers the host repository's read when that read uses the same connection.
+                $container->setDefinition(ShareWriteUnit::class, new Definition(ShareWriteUnit::class, [new Reference(YopassEntityManager::class)]));
             } else {
                 $container->setParameter('nowo_yopass.access_log_enabled', false);
                 $this->registerNullAccessLogRepository($container);

@@ -140,8 +140,10 @@ final class YopassExtension2Test extends TestCase
         self::assertSame(YopassEntityManager::class, (string) $container->getDefinition(DoctrineOrmShareAccessLogRepository::class)->getArgument('$ownManager'));
         self::assertSame('default', $container->getDefinition(YopassEntityManager::class)->getArgument('$entityManagerName'));
         self::assertTrue($container->getDefinition(YopassEntityManagerBoundarySubscriber::class)->hasTag('kernel.event_subscriber'));
-        // The shares come from the host repository: no bundle write unit.
-        self::assertFalse($container->hasDefinition(ShareWriteUnit::class));
+        // 2.4.2 (ZMO-L3): the host repository's read and the access log row share the bundle's write unit, on the
+        // bundle's own entity manager (as with the ORM driver).
+        self::assertTrue($container->hasDefinition(ShareWriteUnit::class));
+        self::assertSame([YopassEntityManager::class], array_map(strval(...), $container->getDefinition(ShareWriteUnit::class)->getArguments()));
         // 2.0.1: the host repository may decorate the bundle's one on the private manager, so the events expose the
         // creator in the application's manager (a creator the private manager does not hold is returned unchanged).
         self::assertSame(YopassEntityManager::class, (string) $container->getDefinition(HostCreatorReference::class)->getArgument(0));
