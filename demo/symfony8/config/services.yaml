@@ -16,3 +16,9 @@ services:
             - '../src/Kernel.php'
             - '../src/YopassExamples/'
             - '../src/YopassDemo/'
+
+    # 2.5.0 client API: demo device tokens (see .env.example YOPASS_DEMO_API_TOKEN).
+    App\YopassDemo\ClientApi\DemoDeviceTokenResolver:
+        arguments:
+            $token: '%env(default::YOPASS_DEMO_API_TOKEN)%'
+            $cache: '@cache.app'

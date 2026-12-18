@@ -20,6 +20,8 @@ services:
             - '../../Security/UserRefSecurityUser.php'  # 2.1.0: per-check stand-in, not a service
             - '../../Settings/'     # 2.3: the settings port is registered by YopassExtension (config or instance_settings)
             - '../../Share/'        # 2.1.0: id-based ports, value objects and the command exception
+            - '../../ClientApi/'    # 2.5.0: the client API, registered by YopassExtension while client_api is on
+            - '../../Envelope/'     # 2.5.0: the envelope value object
             - '../../Security/YopassAccessDecider.php'  # Wired with the configured access checker in YopassExtension
             - '../../Controller/'
             - '../../EventListener/YopassConflictListener.php'  # 1.21.0: registered by YopassExtension (conflict_response)

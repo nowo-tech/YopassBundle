@@ -7,7 +7,7 @@ import {
     readFileAsPayload,
     type YopassPayload,
 } from './yopass-crypto';
-import { hasSurroundingWhitespace } from './yopass-password';
+import { hasSurroundingWhitespace, isPasswordTooShort } from './yopass-password';
 import { PENDING_KEY_STORAGE, storePendingShareKey } from './yopass-share-keys';
 import { reloadPage } from './yopass-navigation';
 import { clearShareLinks, copyToClipboard, renderShareLinks, type ShareLinkTargets } from './yopass-share-links';
@@ -54,6 +54,7 @@ export default class extends Controller {
         fileEnabled: { type: Boolean, default: false },
         maxFileBytes: { type: Number, default: 0 },
         maxSecretChars: { type: Number, default: 512 * 1024 },
+        minPasswordLength: { type: Number, default: 0 },
         counterFormat: { type: String, default: '%count% / %limit%' },
         counterClass: { type: String, default: '' },
         counterLimitClass: { type: String, default: '' },
@@ -83,6 +84,7 @@ export default class extends Controller {
     declare readonly fileEnabledValue: boolean;
     declare readonly maxFileBytesValue: number;
     declare readonly maxSecretCharsValue: number;
+    declare readonly minPasswordLengthValue: number;
     declare readonly counterFormatValue: string;
     declare readonly counterClassValue: string;
     declare readonly counterLimitClassValue: string;
@@ -271,6 +273,13 @@ export default class extends Controller {
                 this.flagCustomPassword();
 
                 throw new Error('PASSWORD_WHITESPACE');
+            }
+
+            // 2.5.0 (Q-YC-15): sharing.min_password_length, counted in Unicode code points (as native clients do).
+            if (passwordMode && isPasswordTooShort(password!, this.minPasswordLengthValue)) {
+                this.flagCustomPassword();
+
+                throw new Error('PASSWORD_TOO_SHORT');
             }
 
             const encrypted = await encryptPayload(payload, {

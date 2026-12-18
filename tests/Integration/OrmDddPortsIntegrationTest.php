@@ -238,7 +238,7 @@ final class OrmDddPortsIntegrationTest extends TestCase
     private function data(): ShareCreateData
     {
         $data             = new ShareCreateData();
-        $data->ciphertext = 'cipher';
+        $data->ciphertext = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
         $data->maxReads   = 3;
 
         return $data;
@@ -247,7 +247,7 @@ final class OrmDddPortsIntegrationTest extends TestCase
     private function saveShare(int $maxReads): void
     {
         $share = new SecureShare(self::ID, $this->em->getReference(GuardUser::class, 7));
-        $share->setCiphertext('cipher')->setExpiresAt(new DateTimeImmutable('+1 hour'))->setMaxReads($maxReads);
+        $share->setCiphertext('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')->setExpiresAt(new DateTimeImmutable('+1 hour'))->setMaxReads($maxReads);
         $this->repository->persist($share);
         $this->repository->flush();
         $this->em->clear();

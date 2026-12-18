@@ -23,9 +23,11 @@ use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use Symfony\Component\Security\Core\User\UserInterface;
 
+use function array_map;
 use function dirname;
 use function extension_loaded;
 use function method_exists;
+use function sort;
 use function sys_get_temp_dir;
 
 use const PHP_VERSION_ID;
@@ -141,6 +143,44 @@ final class OrmHostCreatorReferenceTest extends TestCase
         $plain->persist($mine);
         self::assertSame($alice, $mine->getCreator());
         $this->host->clear();
+    }
+
+    /**
+     * 2.5.0 (ZMT-M3): relation mapping, the state filter and the page cut happen in the query.
+     */
+    public function testSharesAreCountedAndPagedByStateInTheQuery(): void
+    {
+        $alice = $this->host->find(GuardUser::class, 7);
+        self::assertInstanceOf(GuardUser::class, $alice);
+        $now = new DateTimeImmutable();
+        foreach (['1' => '+1 hour', '2' => '+2 hours', '3' => '-1 hour', '4' => '+3 hours'] as $n => $expires) {
+            $share = $this->share('00000000-0000-4000-8000-00000000001' . $n, $alice);
+            $share->setExpiresAt(new DateTimeImmutable($expires));
+            if ($n === 4) {
+                $share->revoke();
+            }
+            $this->shares->persist($share);
+        }
+        $this->shares->flush();
+
+        self::assertSame(2, $this->shares->countByCreatorInState($alice, true, $now));
+        self::assertSame(2, $this->shares->countByCreatorInState($alice, false, $now));
+        $page = $this->shares->findByCreatorInStatePaginated($alice, true, $now, 1, 1);
+        self::assertCount(1, $page);
+        self::assertSame(['00000000-0000-4000-8000-000000000013', '00000000-0000-4000-8000-000000000014'], $this->sorted($this->shares->findByCreatorInStatePaginated($alice, false, $now, 10, 0)));
+    }
+
+    /**
+     * @param list<SecureShare> $shares
+     *
+     * @return list<string>
+     */
+    private function sorted(array $shares): array
+    {
+        $ids = array_map(static fn (SecureShare $share): string => $share->getId(), $shares);
+        sort($ids);
+
+        return $ids;
     }
 
     private function share(string $id, object $creator): SecureShare

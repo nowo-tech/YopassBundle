@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use Nowo\YopassBundle\Entity\SecureShare;
 use Nowo\YopassBundle\Exception\ShareExtendException;
+use Nowo\YopassBundle\Repository\MaxReadsRaisingShareRepositoryInterface;
 use Nowo\YopassBundle\Repository\ShareRepositoryInterface;
 use Nowo\YopassBundle\Service\ShareExtender;
 use Nowo\YopassBundle\Tests\Stub\TestUser;
@@ -73,6 +74,41 @@ final class ShareExtenderTest extends TestCase
         $this->expectExceptionMessage('revoked');
 
         (new ShareExtender($this->repositoryWithShare($share), DefaultShareOptions::get()))->extend($share, '1h', null);
+    }
+
+    /**
+     * ZMT-M2: a share whose ciphertext was blanked (its last read, or the purge after expiry) is refused with
+     * "unreadable" before anything is written.
+     */
+    public function testExtendRejectsABlankedShare(): void
+    {
+        $share = $this->share();
+        $share->setCiphertext('');
+        $repository = $this->repositoryWithShare($share);
+        $repository->expects(self::never())->method('persist');
+
+        $this->expectException(ShareExtendException::class);
+        $this->expectExceptionMessage('unreadable');
+
+        (new ShareExtender($repository, DefaultShareOptions::get()))->extend($share, null, 10);
+    }
+
+    /**
+     * ZMT-M2: a share blanked between the load and the conditional write is refused with "unreadable" too.
+     */
+    public function testAShareBlankedMeanwhileIsRefusedAsUnreadable(): void
+    {
+        $share  = $this->share();
+        $stored = $this->share();
+        $stored->setCiphertext('');
+        $repository = $this->createMockForIntersectionOfInterfaces([ShareRepositoryInterface::class, MaxReadsRaisingShareRepositoryInterface::class]);
+        $repository->method('find')->willReturn($stored);
+        $repository->method('raiseMaxReads')->willReturn(false);
+
+        $this->expectException(ShareExtendException::class);
+        $this->expectExceptionMessage('unreadable');
+
+        (new ShareExtender($repository, DefaultShareOptions::get()))->extend($share, null, 10);
     }
 
     public function testExtendRequiresAtLeastOneChange(): void

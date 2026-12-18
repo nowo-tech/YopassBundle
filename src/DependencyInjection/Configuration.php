@@ -83,8 +83,84 @@ final class Configuration implements ConfigurationInterface
         $this->addRoutesSection($root);
         $this->addTemplatesToConflictResponseSections($root);
         $root->append($this->runtimeSettingsNode());
+        $root->append($this->clientApiNode());
 
         return $treeBuilder;
+    }
+
+    /**
+     * 2.5.0: the stateless client API for native clients holding a host-issued bearer token (`/api/yopass/v1`). Off,
+     * with no route, until `principal_resolver` names a service.
+     */
+    private function clientApiNode(): ArrayNodeDefinition
+    {
+        $node = (new TreeBuilder('client_api'))->getRootNode();
+        $node
+            ->info('2.5.0: the client API for native clients (docs/API.md). Off, with no route at all, until principal_resolver is set.')
+            ->addDefaultsIfNotSet()
+            ->children()
+                ->scalarNode('principal_resolver')
+                    ->info('Service id of a YopassClientPrincipalResolverInterface that turns a bearer token into a principal (null: the API is off).')
+                    ->defaultNull()
+                ->end()
+                ->scalarNode('context_policy')
+                    ->info('Service id of a YopassClientContextPolicyInterface (workspaces, tenants). With it every request needs the context header; without it a header or a context-bound token is refused.')
+                    ->defaultNull()
+                ->end()
+                ->scalarNode('audience_policy')
+                    ->info('Service id of a YopassClientAudiencePolicyInterface (audience choices and row labels). Null: no audience.')
+                    ->defaultNull()
+                ->end()
+                ->scalarNode('token_revoker')
+                    ->info('Service id of a YopassClientTokenRevokerInterface called by POST /logout. Null: logout only answers 204 (/options server_logout false).')
+                    ->defaultNull()
+                ->end()
+                ->scalarNode('prefix')
+                    ->info('Path prefix of the API; the routes live under <prefix>/yopass/v1.')
+                    ->defaultValue('/api')
+                    ->validate()
+                        ->ifTrue(static fn (mixed $value): bool => !is_string($value) || preg_match('#^(/[a-z0-9][a-z0-9_-]*)*$#D', $value) !== 1)
+                        ->thenInvalid('nowo_yopass.client_api.prefix must be "" or lower-case path segments such as "/api", got %s.')
+                    ->end()
+                ->end()
+                ->scalarNode('context_header')
+                    ->info('The request header naming the context.')
+                    ->defaultValue('X-Yopass-Context')
+                    ->validate()
+                        ->ifTrue(static fn (mixed $value): bool => !is_string($value) || preg_match('/^[A-Za-z][A-Za-z0-9-]{0,63}$/D', $value) !== 1)
+                        ->thenInvalid('nowo_yopass.client_api.context_header must be a header name, got %s.')
+                    ->end()
+                ->end()
+                ->scalarNode('module_name')
+                    ->info('The "module" member of a 403 module_forbidden answer.')
+                    ->defaultValue('yopass')
+                    ->validate()
+                        ->ifTrue(static fn (mixed $value): bool => !is_string($value) || preg_match('/^[a-z][a-z0-9_-]{0,31}$/D', $value) !== 1)
+                        ->thenInvalid('nowo_yopass.client_api.module_name must be a lower-case identifier, got %s.')
+                    ->end()
+                ->end()
+                ->scalarNode('idempotency_ttl')
+                    ->info('How long an Idempotency-Key is remembered (a relative interval). Minimum 1 hour.')
+                    ->defaultValue('24 hours')
+                    ->validate()
+                        ->ifTrue(static fn (mixed $value): bool => !is_string($value) || (RelativeInterval::seconds($value) ?? 0) < 3600)
+                        ->thenInvalid('nowo_yopass.client_api.idempotency_ttl must be a relative interval of at least 1 hour (e.g. "24 hours"), got %s.')
+                    ->end()
+                ->end()
+                ->arrayNode('limits')
+                    ->info('Per-minute budgets (symfony/rate-limiter, fixed window on cache.app). 0 turns one off. All are published in /options.')
+                    ->addDefaultsIfNotSet()
+                    ->children()
+                        ->integerNode('per_ip_per_minute')->defaultValue(300)->min(0)->end()
+                        ->integerNode('per_token_per_minute')->defaultValue(60)->min(0)->end()
+                        ->integerNode('writes_per_token_per_minute')->defaultValue(30)->min(0)->end()
+                        ->integerNode('creates_per_person_per_minute')->defaultValue(10)->min(0)->end()
+                        ->integerNode('logout_per_token_per_minute')->defaultValue(10)->min(0)->end()
+                    ->end()
+                ->end()
+            ->end();
+
+        return $node;
     }
 
     /**
@@ -386,6 +462,12 @@ final class Configuration implements ConfigurationInterface
                         ->booleanNode('show_remember_notice')
                             ->defaultTrue()
                             ->info('Show the one-time / do-not-open-yourself notice after creating a share.')
+                        ->end()
+                        ->integerNode('min_password_length')
+                            ->defaultValue(8)
+                            ->min(0)
+                            ->max(128)
+                            ->info('2.5.0 (Q-YC-15): the shortest custom password, in characters (Unicode code points), checked in the browser before encrypting and published in the client API /options. 0 disables the check. The server never sees the password.')
                         ->end()
                     ->end()
                 ->end()

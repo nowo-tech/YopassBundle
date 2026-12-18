@@ -11,6 +11,7 @@ use Nowo\YopassBundle\Entity\SecureShare;
 use Nowo\YopassBundle\Event\ShareAccessAction;
 use Nowo\YopassBundle\Event\ShareAccessCheckEvent;
 use Nowo\YopassBundle\Event\ShareBulkDeletedEvent;
+use Nowo\YopassBundle\Event\ShareClientOrigin;
 use Nowo\YopassBundle\Event\ShareConsumedEvent;
 use Nowo\YopassBundle\Event\ShareCreatedEvent;
 use Nowo\YopassBundle\Event\ShareDeleteAllEvent;
@@ -48,6 +49,15 @@ final class ShareEventIdGettersTest extends TestCase
         self::assertSame('admin', $revoked->getRevokedById());
         self::assertSame($share->getRevokedAt(), $revoked->getOccurredAt());
         self::assertSame('7', ShareRevokedEvent::fromShare($share, new TestUser('7'))->getRevokedById());
+
+        // 2.5.0: the client channel of the write; null for the web and the console.
+        $origin = new ShareClientOrigin('desktop', 'token-1', 'acme', 'team');
+        self::assertSame('desktop', ShareRevokedEvent::fromShare($share, clientOrigin: $origin)->getChannel());
+        self::assertNull(ShareRevokedEvent::fromShare($share)->getChannel());
+        self::assertSame('desktop', ShareDeletedEvent::fromShare($share, clientOrigin: $origin)->getChannel());
+        $extended = ShareExtendedEvent::fromShare($share, $share->getExpiresAt(), 1, clientOrigin: $origin);
+        self::assertSame('desktop', $extended->getChannel());
+        self::assertSame($origin, $extended->getClientOrigin());
 
         $extended = ShareExtendedEvent::fromShare($share, $at, 1, null, null, 'owner', $at);
         self::assertSame('owner', $extended->getExtendedById());

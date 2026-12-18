@@ -4,6 +4,7 @@
 
 - [Attack surface](#attack-surface)
 - [Threats and mitigations](#threats-and-mitigations)
+- [Client API (2.5.0)](#client-api-250)
 - [E2E encryption model](#e2e-encryption-model)
 - [Logging and observability (REQ-OBS-001)](#logging-and-observability-req-obs-001)
 - [Runtime settings (2.3.0, REQ-RUNTIME-004)](#runtime-settings-230-req-runtime-004)
@@ -21,6 +22,7 @@
 | **Manage routes** | Authenticated CRUD; default owner-only per share (access checker: `YopassAccessPolicyInterface`, + `ShareAccessCheckEvent`). |
 | **Configuration** | `nowo_yopass` YAML (routes, table prefix, access checker, rate limits). |
 | **Client script** | `yopass.js` — encrypt/decrypt in browser with libsodium. |
+| **Client API** (2.5.0, off by default) | Bearer `<prefix>/yopass/v1`: eight routes, JSON bodies, `Idempotency-Key`; see [Client API](#client-api-250). |
 
 ## Threats and mitigations
 
@@ -41,6 +43,34 @@
 | **Third-party scripts in the guest / public layout** | The reveal page extends a **host** layout (`web_ui.public_layout_template`, else `nowo_ui_kit.layouts.guest`). Any script that layout loads (analytics, tag managers, chat widgets, A/B testing, session replay, ad / CDN scripts) runs in the same origin and page as the decrypted secret: it can read the `#decrypt_key=` fragment before the reveal script strips it, the key / password input and the decrypted plaintext or file. The same applies to the admin layout for the "share created" page and the manage preview (stored key, one-click link, decrypted preview). | **Host responsibility.** The guest / public layout used for the reveal page must load **no third-party scripts** (first-party, self-hosted scripts only; no tag manager, no analytics / replay / chat / marketing snippet). Use a dedicated minimal layout through `web_ui.public_layout_template` when the site-wide guest layout carries such scripts, and add a strict `Content-Security-Policy` (`script-src 'self'`). See [Usage — Public reveal page](USAGE.md#public-reveal-page-layout-security) and [Templates](TEMPLATES.md#unique-pages). |
 | **Caching and `Referer` of secret pages** | A shared / browser cache keeps the reveal or created page; a link followed from the page leaks its URL in `Referer`. | The public reveal page (`GET /share/{id}`) and the "share created" page send `Cache-Control: no-store, private` and `Referrer-Policy: no-referrer` (since the Unreleased version), like the `303` redirect of old query-string links. |
 | **Third-party CDN CSS** | Tabler loaded from jsDelivr. | Pin version; use `crossorigin="anonymous"`; self-host in high-security deployments. |
+
+## Client API (2.5.0)
+
+Off, with no route, until the host sets `client_api.principal_resolver`. [API.md](API.md) has the contract.
+
+| Threat | Mitigation |
+|---|---|
+| Stolen or replayed device token | The host's resolver is asked on every request (no cache); `POST /logout` revokes the token at the host; budgets per IP, token and person (`429`). |
+| Secret material sent to the server | The client encrypts locally; `payload` is the envelope only (strict check, canonical re-encoding); members named like a secret, key, password, hint, mode or data answer `422 forbidden_field` with the member name only, and nothing is stored, logged or put in an event. Tested: no box, salt, key or plaintext in any answer, lifecycle event, denied event or log line. |
+| Probing other people's shares | One `404 not_found` for foreign, hidden, out-of-context and unknown ids on every share route; the host's access rules (`share_access_check`, list listeners) apply exactly as on the web. |
+| Cross-tenant use | With a context policy the context header is required on every route, a bound token cannot switch context, and a header or bound token without a policy fails closed (`403 context_forbidden`). |
+| Forged links (`Host` header) | `url` is the API request's origin + `public_path`. **Set `framework.trusted_hosts`** (and `trusted_proxies` behind a proxy) for the API path; every row's link is checked (plain path segments, no query or fragment, last segment the id). |
+| Body logging | The bundle never logs API bodies. Do not enable request-body logging for `<prefix>/yopass/v1` in your proxy, WAF or HTTP log bundle. |
+| Duplicate creates | `Idempotency-Key` required on create; the claim is part of the insert's unit of work. |
+| Clipboard and chat | The key or password never transits the server; clients should clear the clipboard after a timeout and never paste the key into the same channel as the link. |
+| Leftover ciphertext | Revoke, the last read and the purge of inactive shares blank the stored ciphertext. |
+| Another person's roles (kept-alive worker) | The API path runs with no security token of its own, so the token storage may still hold the previous web request's user (FrankenPHP worker without kernel reset). The default policy decides on the principal's `UserRef` whenever the token's user is not that person (same id, read the same way). **A custom `YopassAccessPolicyInterface` must decide from the `UserRef` it is given, never from `Security`.** |
+| Host listeners on API requests | `share_access_check` and `share_list_query` listeners must take the user from the event and the tenant from `YopassClientCallAccessor`, never from `Security::getUser()` or the web session (both can be stale or absent on the API path). |
+| Resolver as an oracle | The resolver must validate the token **before** it throws `YopassModuleForbiddenException`, so an invalid token never learns whether its person may use Yopass. |
+
+Audit: `YopassClientApiDeniedEvent` (reason, token id, person, IP prefix /24 or /64, route) and the client origin on the
+lifecycle events (channel, token id, context, audience). Neither carries the token, a body value or a full IP.
+
+Host checklist before turning the API on: a `security: false` (stateless, no session) firewall for
+`<prefix>/yopass/v1`; `framework.trusted_hosts`, and `framework.trusted_proxies` behind a proxy (otherwise every client
+shares the `unknown` IP budget); no request-body logging on that path; a shared `cache.app` pool (Redis or similar) on
+multi-node deployments (see [CONFIGURATION.md](CONFIGURATION.md#client-api-250) for the budgets); the resolver and the
+host listeners as above.
 
 ## E2E encryption model
 

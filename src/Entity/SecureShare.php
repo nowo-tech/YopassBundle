@@ -111,6 +111,15 @@ class SecureShare
     }
 
     /**
+     * 2.5.0 (Q-YC-14, ZMT-M2): whether the stored ciphertext was blanked (revoke, last read, purge of an expired share):
+     * nothing can ever reveal this share again, so it cannot be extended either. Reads no secret material.
+     */
+    public function isCiphertextBlanked(): bool
+    {
+        return $this->ciphertext === '';
+    }
+
+    /**
      * Sets the client-encrypted JSON envelope.
      */
     public function setCiphertext(string $ciphertext): self
@@ -240,6 +249,9 @@ class SecureShare
         $this->revokedAt = new DateTimeImmutable();
         // @igor-ignore - Doctrine entity field; instance-scoped, not a shared service.
         $this->readsLeft = 0;
+        // 2.5.0 (Q-YC-14): nothing can read a revoked share any more, so its ciphertext is not kept.
+        // @igor-ignore - Doctrine entity field; instance-scoped, not a shared service.
+        $this->ciphertext = '';
     }
 
     /**

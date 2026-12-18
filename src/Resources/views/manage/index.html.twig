@@ -27,6 +27,7 @@
                 can_share_file: can_share_file,
                 max_file_bytes: max_file_bytes,
                 max_secret_chars: max_secret_chars,
+                min_password_length: sharing_options.min_password_length|default(0),
                 sharing_options: sharing_options,
                 icons: nowo_yopass_icons|default({}),
                 bundle: _b,
@@ -37,6 +38,7 @@
                 can_share_file: can_share_file,
                 max_file_bytes: max_file_bytes,
                 max_secret_chars: max_secret_chars,
+                min_password_length: sharing_options.min_password_length|default(0),
                 icons: nowo_yopass_icons|default({}),
                 bundle: _b,
             }, with_context: false) }}
@@ -65,6 +67,7 @@
              PREVIEW_FAILED: 'yopass.preview.failed'|trans,
              EXTEND_FAILED: 'yopass.extend.failed'|trans,
              revoked: 'yopass.extend.revoked'|trans,
+             unreadable: 'yopass.extend.unreadable'|trans,
              invalid_expiration: 'yopass.extend.invalid_expiration'|trans,
              invalid_max_reads: 'yopass.extend.invalid_max_reads'|trans,
              max_reads_not_increased: 'yopass.extend.max_reads_not_increased'|trans,

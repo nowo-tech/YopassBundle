@@ -14,6 +14,7 @@ use Doctrine\ORM\Tools\ResolveTargetEntityListener;
 use Doctrine\ORM\Tools\SchemaTool;
 use Doctrine\Persistence\ManagerRegistry;
 use Nowo\YopassBundle\Creator\CreatorClassPolicy;
+use Nowo\YopassBundle\Creator\CreatorId;
 use Nowo\YopassBundle\Creator\CreatorMapping;
 use Nowo\YopassBundle\Creator\DoctrineCreatorReferenceResolver;
 use Nowo\YopassBundle\Doctrine\HostCreatorReference;
@@ -193,7 +194,7 @@ final class PrivateEntityManagerIntegrationTest extends TestCase
         $first = $this->own->get();
 
         $duplicate = new SecureShare($share->getId(), $this->own->get()->getReference(GuardUser::class, 7));
-        $duplicate->setCiphertext('cipher')->setExpiresAt(new DateTimeImmutable('+1 hour'));
+        $duplicate->setCiphertext('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')->setExpiresAt(new DateTimeImmutable('+1 hour'));
         $this->own->clear();
         try {
             $this->shares->persist($duplicate);
@@ -223,6 +224,32 @@ final class PrivateEntityManagerIntegrationTest extends TestCase
 
         $dto = $this->creators->reference(new SecurityUserDto(7, 'alice'));
         self::assertTrue($this->own->get()->contains($dto), 'accepted_user_classes references are built there too');
+    }
+
+    /**
+     * 2.5.0: with the custom driver (no registry) a user goes through as given, and a bare creator id becomes a
+     * reference on the bundle's own manager, so the relation column gets an entity and the share is stored.
+     */
+    public function testTheCustomDriverRelatesABareCreatorIdThroughTheOwnManager(): void
+    {
+        $custom   = new DoctrineCreatorReferenceResolver(GuardUser::class, null, null, new CreatorClassPolicy(GuardUser::class), CreatorMapping::RELATION, null, $this->own);
+        $hostUser = $this->host->find(GuardUser::class, 7);
+        self::assertInstanceOf(GuardUser::class, $hostUser);
+        self::assertSame($hostUser, $custom->reference($hostUser), 'a user goes through as given');
+
+        $reference = $custom->reference(new CreatorId('7'));
+        self::assertInstanceOf(GuardUser::class, $reference);
+        self::assertTrue($this->own->get()->contains($reference));
+
+        $share = new SecureShare('6f1c2b9e-3d4a-4f5b-8c6d-7e8f9a0b1c2e', $reference);
+        $share->setCiphertext('cipher')->setExpiresAt(new DateTimeImmutable('+1 hour'))->setMaxReads(1);
+        $this->shares->persist($share);
+        $this->shares->flush();
+        self::assertSame('7', $this->shares->find($share->getId())?->getCreatorId());
+
+        $withoutManager = new DoctrineCreatorReferenceResolver(GuardUser::class, null, null, new CreatorClassPolicy(GuardUser::class));
+        $id             = new CreatorId('7');
+        self::assertSame($id, $withoutManager->reference($id));
     }
 
     public function testLifecycleEventsExposeTheCreatorInTheApplicationsManager(): void
@@ -271,7 +298,7 @@ final class PrivateEntityManagerIntegrationTest extends TestCase
     private function data(int $maxReads): ShareCreateData
     {
         $data             = new ShareCreateData();
-        $data->ciphertext = 'cipher';
+        $data->ciphertext = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
         $data->maxReads   = $maxReads;
 
         return $data;

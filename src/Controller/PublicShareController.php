@@ -58,6 +58,10 @@ final class PublicShareController extends AbstractController
             throw $this->createNotFoundException();
         }
 
+        // 2.5.0 (FR-YC-096): a readable share whose stored ciphertext cannot be revealed is reported damaged before any
+        // read is spent.
+        $damaged = $this->shareRetriever->isDamaged($share);
+
         $mode = 'key';
 
         try {
@@ -73,6 +77,7 @@ final class PublicShareController extends AbstractController
             'page_layout'     => $this->pages->publicLayout(),
             'share'           => $share,
             'decryption_mode' => $mode,
+            'damaged'         => $damaged,
             'routes'          => $this->routes,
             'reveal_form'     => $this->createForm(ShareRevealType::class, null, ['decryption_mode' => $mode])->createView(),
         ]);
@@ -113,8 +118,9 @@ final class PublicShareController extends AbstractController
         });
 
         $statusCode = match ($result['status']) {
-            'ok'    => Response::HTTP_OK,
-            default => Response::HTTP_GONE,
+            'ok'                           => Response::HTTP_OK,
+            ShareRetriever::STATUS_DAMAGED => Response::HTTP_UNPROCESSABLE_ENTITY,
+            default                        => Response::HTTP_GONE,
         };
 
         return new JsonResponse($result, $statusCode);

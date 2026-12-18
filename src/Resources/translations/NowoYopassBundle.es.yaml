@@ -55,6 +55,7 @@ yopass:
         file_too_large: El archivo supera el límite de 512 KB.
         password: Introduce una contraseña de descifrado.
         password_whitespace: 'La contraseña no puede empezar ni terminar con un espacio. Quita los espacios y vuelve a intentarlo.'
+        password_too_short: 'La contraseña debe tener al menos %min% caracteres.'
         invalid_ciphertext: El contenido cifrado enviado no es válido.
         file_not_enabled: Compartir archivos no está habilitado.
         create: No se pudo crear el secreto.
@@ -104,6 +105,7 @@ yopass:
         success: Secreto actualizado.
         failed: No se pudo actualizar el secreto.
         revoked: Los secretos revocados no se pueden extender.
+        unreadable: "Este enlace ya no se puede leer, así que no se puede ampliar."
         invalid_expiration: Opción de expiración no válida.
         invalid_max_reads: Valor de lecturas no válido.
         max_reads_not_increased: Elige un máximo de lecturas mayor que el actual.
@@ -153,6 +155,7 @@ yopass:
         e2e_notice: El descifrado ocurre en tu navegador; del servidor solo se descarga el contenido cifrado.
         reveal: Revelar secreto
         unavailable: Este enlace ya no está disponible (caducado, revocado o consumido).
+        damaged: 'Este enlace está dañado y no se puede revelar. No se ha gastado ninguna lectura; pide al remitente un enlace nuevo.'
         password_field: Contraseña de descifrado
         key_required: Introduce la clave de descifrado.
         password_required: Introduce la contraseña de descifrado.

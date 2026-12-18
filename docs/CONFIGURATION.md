@@ -6,7 +6,7 @@ All options live under the `nowo_yopass` root key in `config/packages/nowo_yopas
 
 - [Required](#required)
 - [Database](#database)
-  - [PostgreSQL / MySQL / MariaDB / SQLite / SQL Server / Oracle](#postgresql--mysql--mariadb--sqlite--sql-server--oracle)
+  - [PostgreSQL / MySQL / MariaDB / SQLite / SQL Server](#postgresql--mysql--mariadb--sqlite--sql-server)
   - [MongoDB](#mongodb)
   - [Custom backends (Redis, Couchbase, etc.)](#custom-backends-redis-couchbase-etc)
 - [File shares (optional)](#file-shares-optional)
@@ -27,6 +27,7 @@ All options live under the `nowo_yopass` root key in `config/packages/nowo_yopas
 - [Web UI (UiKit page contract)](#web-ui-uikit-page-contract)
   - [Create mode](#create-mode)
   - [Host layout integration](#host-layout-integration)
+- [Client API (2.5.0)](#client-api-250)
 - [Conflict response (concurrency)](#conflict-response-concurrency)
 - [Events after the application's commit](#events-after-the-applications-commit)
 - [Other options](#other-options)
@@ -53,7 +54,7 @@ Configure which connection and persistence backend store encrypted shares.
 |--------|---------|-------------|
 | `table_prefix` | `yopass_` | Prefix for table/collection name. Final name: `{prefix}secure_shares`. |
 | `database.driver` | `doctrine_orm` | `doctrine_orm`, `doctrine_mongodb`, or `custom`. |
-| `database.platform` | `postgresql` | Documented platform: `postgresql`, `mysql`, `mariadb`, `sqlite`, `sqlserver`, `oracle`, `mongodb`, `other`. |
+| `database.platform` | `postgresql` | Documented platform: `postgresql`, `mysql`, `mariadb`, `sqlite`, `sqlserver`, `mongodb`, `other`. **Oracle is not supported since 2.5.0** (`oracle` is still accepted by the configuration): Oracle stores `''` as NULL, and 2.5.0 blanks the ciphertext to `''` on revoke, last read and expiry. Oracle hosts stay on 2.4.x ([UPGRADING](UPGRADING.md#to-250)). |
 | `database.connection` | `default` | Doctrine DBAL connection name from `config/packages/doctrine.yaml`. |
 | `database.entity_manager` | `default` | Doctrine ORM entity manager for relational databases. The bundle's own entity manager is built on its connection, mapping, event manager and SQL filters (same tables): shares and the access log go through it (with the custom driver, the access log only), so the bundle never flushes, clears, closes or resets this manager (REQ-ARCH-001 rule 6). The private manager is dropped at the outermost request / message / command boundaries and (doctrine/dbal 4) replaced after a rollback on its connection; with doctrine/dbal 3 it runs without that rollback middleware. See [USAGE](USAGE.md#ddd-host-the-bundles-own-entity-manager). |
 | `database.private_entity_manager` | `true` | No effect since 2.0: the private entity manager is the only mode. `true` is accepted and deprecated (remove it; removed in 3.0). `false` fails the container build. |
@@ -63,9 +64,9 @@ Configure which connection and persistence backend store encrypted shares.
 | `database.collection` | `null` | MongoDB collection override (defaults to `{table_prefix}secure_shares`). |
 | `database.repository` | `null` | Custom service id implementing `ShareRepositoryInterface` when `driver: custom`. |
 
-### PostgreSQL / MySQL / MariaDB / SQLite / SQL Server / Oracle
+### PostgreSQL / MySQL / MariaDB / SQLite / SQL Server
 
-Use Doctrine ORM with your existing DBAL connection:
+Use Doctrine ORM with your existing DBAL connection (Oracle is not supported since 2.5.0, see above):
 
 ```yaml
 # config/packages/doctrine.yaml
@@ -216,6 +217,7 @@ nowo_yopass:
 | `sharing.default_embed_in_url` | `false` | When true (and embedding is allowed), the "share created" page lists the one-click link first. With false it comes after the short link and the key. |
 | `sharing.allow_embed_in_url` | `true` | When true, the created page offers a one-click link with the key in the URL fragment (`#decrypt_key=`, never sent to the server) and the manage preview embeds the stored key in its public link. When false, only the short link and the key are shown (send them on separate channels). Up to 1.8.0 both options had no effect. |
 | `sharing.show_remember_notice` | `true` | Post-create security reminder. |
+| `sharing.min_password_length` | `8` | Since 2.5.0: minimum custom password length in Unicode code points (0–128; `0` disables the check). Enforced by the create page and published to API clients. |
 
 ### Public link formats
 
@@ -440,6 +442,14 @@ share, and every old share by the `nowo:yopass:purge-old-shares` command (schedu
 
 `ShareListQueryEvent` carries the requested page: `getPage()`, `getPageSize()` (0 = not paginated), `getOffset()`,
 `isPaginated()`. An `overrideList($shares, $total)` listener should return that page only and the overall total.
+Since 2.5.0 the client API's filtered list (`?state=active|inactive`) also sets `getState()` (`active`, `inactive`,
+or null for every share) and `getStateInstant()`: an override must then return only the shares in that state at that
+instant (active = not revoked, `expiresAt` after the instant, a read left), one page of them, and their total. The API
+drops any row in the other state, so an override that ignores the state shows short pages, never a wrong row. The
+bundle's ORM and MongoDB repositories filter by state in the query (`StateFilteringShareRepositoryInterface`); a
+custom repository without that interface is scanned in pages of 50, at most `ShareLister::STATE_SCAN_CAP` (1000)
+shares, newest first, and the filtered answer then covers those shares only: implement the interface to page in the
+query with an exact total.
 
 `ShareDeleteAllEvent::getSubject()` (default: the viewer) is what `ShareRepositoryInterface::removeAllByCreator()`
 receives. Only the viewer or another instance of `nowo_yopass.user_class` is accepted as subject (same rule for
@@ -633,6 +643,30 @@ nowo_ui_kit:
 Form fields carry the `nowo-ui-input` hook (FormKit profile `yopass`, which the host may redefine); the host form
 theme (`twig.form_themes` or the FormKit `css_framework`) adds the framework classes.
 
+## Client API (2.5.0)
+
+Off (no route) until `principal_resolver` is set. Contract and host guide: [API.md](API.md).
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `client_api.principal_resolver` | `null` | Service id implementing `YopassClientPrincipalResolverInterface`. Turns the API on. |
+| `client_api.context_policy` | `null` | Service id implementing `YopassClientContextPolicyInterface` (tenants). |
+| `client_api.audience_policy` | `null` | Service id implementing `YopassClientAudiencePolicyInterface` ("shared with"). |
+| `client_api.token_revoker` | `null` | Service id implementing `YopassClientTokenRevokerInterface` (`POST /logout`). |
+| `client_api.prefix` | `/api` | Path prefix; routes live under `<prefix>/yopass/v1`. `""` or lower-case segments. |
+| `client_api.context_header` | `X-Yopass-Context` | Header carrying the context key. |
+| `client_api.module_name` | `yopass` | `module` member of `403 module_forbidden`. |
+| `client_api.idempotency_ttl` | `24 hours` | Lifetime of `Idempotency-Key` records (at least 1 hour). |
+| `client_api.limits.per_ip_per_minute` | `300` | Requests per IP (IPv6 per /64) before the token is resolved; `0` = off. |
+| `client_api.limits.per_token_per_minute` | `60` | Requests per token. |
+| `client_api.limits.writes_per_token_per_minute` | `30` | Creates, extends, revokes and deletes per token. |
+| `client_api.limits.creates_per_person_per_minute` | `10` | Creates per person (all their tokens). |
+| `client_api.limits.logout_per_token_per_minute` | `10` | Logouts per token. |
+
+Requires `symfony/rate-limiter`, the `cache.app` pool, and `routes.public_show.path` ending with `/{id}`. The budgets
+live in `cache.app`: on several servers back it with a shared pool (Redis or similar), and set
+`framework.trusted_proxies` behind a proxy ([API.md](API.md#rate-limits)).
+
 ## Conflict response (concurrency)
 
 Since 1.21.0 a lock conflict (deadlock, lock wait timeout, serialization failure) on a route of the bundle answers
@@ -707,6 +741,19 @@ An empty field keeps the configured value. A stored value replaces `shares.list_
 | `accepted_user_classes` | list | `[]` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
 | `access_log.enabled` | bool | `true` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
 | `access_log.repository` | string | - | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
+| `client_api.audience_policy` | string | - | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `client_api.context_header` | string | `X-Yopass-Context` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `client_api.context_policy` | string | - | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
+| `client_api.idempotency_ttl` | string | `24 hours` | no | yes | resource limit / timeout / rate limit / batch size |
+| `client_api.limits.creates_per_person_per_minute` | int | `10` | no | yes | resource limit / timeout / rate limit / batch size |
+| `client_api.limits.logout_per_token_per_minute` | int | `10` | no | yes | resource limit / timeout / rate limit / batch size |
+| `client_api.limits.per_ip_per_minute` | int | `300` | no | yes | resource limit / timeout / rate limit / batch size |
+| `client_api.limits.per_token_per_minute` | int | `60` | no | yes | resource limit / timeout / rate limit / batch size |
+| `client_api.limits.writes_per_token_per_minute` | int | `30` | no | yes | resource limit / timeout / rate limit / batch size |
+| `client_api.module_name` | string | `yopass` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `client_api.prefix` | string | `/api` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `client_api.principal_resolver` | string | - | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
+| `client_api.token_revoker` | string | - | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
 | `conflict_response.commit_tracking` | enum | `bundle` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
 | `conflict_response.retry_after` | int | - | no | yes | resource limit / timeout / rate limit / batch size |
 | `conflict_response.status` | int | - | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
@@ -751,6 +798,7 @@ An empty field keeps the configured value. A stored value replaces `shares.list_
 | `routes.public_show.path` | string | `/share/{id}` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
 | `routes.revoke.name` | string | `nowo_yopass_revoke` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
 | `routes.revoke.path` | string | `/tools/yopass/{id}/revoke` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `runtime_settings.source` | enum | `config` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
 | `security.access_checker` | string | - | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
 | `security.access_roles` | list | `["ROLE_ADMIN"]` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
 | `security.allow_unauthenticated` | bool | `false` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
@@ -771,6 +819,7 @@ An empty field keeps the configured value. A stored value replaces `shares.list_
 | `sharing.allow_embed_in_url` | bool | `true` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
 | `sharing.default_embed_in_url` | bool | `false` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
 | `sharing.default_encryption` | enum | `auto` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
+| `sharing.min_password_length` | int | `8` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
 | `sharing.show_remember_notice` | bool | `true` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
 | `table_prefix` | string | `yopass_` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
 | `user_class` | string | - | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
@@ -786,7 +835,6 @@ An empty field keeps the configured value. A stored value replaces `shares.list_
 | `web_ui.templates.created` | string | - | no | yes | UI value kept env-only for now (owner question) |
 | `web_ui.templates.manage` | string | - | no | yes | UI value kept env-only for now (owner question) |
 | `web_ui.templates.public` | string | - | no | yes | UI value kept env-only for now (owner question) |
-| `runtime_settings.source` | enum | `config` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
 
 ### Serving it from the database
 

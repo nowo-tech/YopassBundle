@@ -79,6 +79,20 @@ Note (audit OB2): with a custom asynchronous Messenger `MessageExecutionStrategy
 
 `Security\ShareEncryptionService` and `Service\DefaultShareFileHandler` are stateless; the first is test tooling and is removed from the container because nothing references it. Entities, the ODM document, DTOs, events and value objects are created per request/call and are never stored in a service property. `new DateTimeImmutable()` in entity constructors (`src/Entity/SecureShare.php:49`, `src/Entity/ShareAccessLog.php:37`, `src/Document/SecureShareDocument.php:44`) runs per object, not per service, so it is correct in a worker.
 
+### Client API (2.5.0)
+
+| Service | Shared | Mutable state | Scenario A | Scenario B |
+|---------|--------|---------------|------------|------------|
+| `ClientApi\YopassClientApiController`, `YopassClientApiGuard`, `YopassClientShareRows`, `YopassClientBody` | yes | none (`readonly` deps + config); the checked call is a request attribute | ✅ | ✅ |
+| `ClientApi\YopassClientCallAccessor`, `YopassClientRequestId` | yes | none; read the request stack / request attributes on every call | ✅ | ✅ |
+| `ClientApi\YopassClientRateLimits` | yes | none; counters in `cache.app` keyed by hashes of the token id, person and IP prefix | ✅ | ✅ (see W-02) |
+| `ClientApi\Idempotency\YopassClientIdempotency` + stores | yes | none; records in the database | ✅ | ✅ |
+| Host ports (resolver, policies, revoker) | host | asked on every request; nothing cached by the bundle | host | host |
+
+`tests/Integration/ClientApi/ClientApiWorkerTest.php`: one kept-alive kernel, requests through `http_kernel` only, two
+principals in two contexts for 500 rounds, a write grant withdrawn and a logout mid-way; every answer belongs to its
+own principal and context, memory growth < 4 MB after a 50-round warm-up.
+
 ## Findings
 
 ### W-01 — Correctness depends on Doctrine resetting the managers (Medium)

@@ -21,7 +21,7 @@ final class ShareConsumeFlowIntegrationTest extends TestCase
         $user  = new TestUser('creator');
         $share = new SecureShare('00000000-0000-4000-8000-000000000020', $user);
         $share
-            ->setCiphertext('{"v":1,"mode":"key","box":"secret"}')
+            ->setCiphertext('{"v":1,"mode":"key","box":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}')
             ->setExpiresAt(new DateTimeImmutable('+1 hour'))
             ->setMaxReads(1);
 

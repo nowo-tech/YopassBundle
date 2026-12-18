@@ -32,6 +32,7 @@ final class ShareCreatedEvent extends Event
         private readonly int $maxReads,
         private readonly string $payloadKind,
         ?DateTimeImmutable $occurredAt = null,
+        private readonly ?ShareClientOrigin $clientOrigin = null,
     ) {
         $this->occurredAt = $occurredAt ?? $createdAt;
     }
@@ -39,7 +40,7 @@ final class ShareCreatedEvent extends Event
     /**
      * Copies the metadata of a share; the ciphertext is deliberately left out.
      */
-    public static function fromShare(SecureShare $share, ?object $creator = null, ?DateTimeImmutable $occurredAt = null): self
+    public static function fromShare(SecureShare $share, ?object $creator = null, ?DateTimeImmutable $occurredAt = null, ?ShareClientOrigin $clientOrigin = null): self
     {
         return new self(
             $share->getId(),
@@ -49,6 +50,7 @@ final class ShareCreatedEvent extends Event
             $share->getMaxReads(),
             $share->getPayloadKind(),
             $occurredAt,
+            $clientOrigin,
         );
     }
 
@@ -118,5 +120,22 @@ final class ShareCreatedEvent extends Event
     public function getOccurredAt(): DateTimeImmutable
     {
         return $this->occurredAt;
+    }
+
+    /**
+     * 2.5.0 (FR-YC-060): the client API origin of the write (channel, token id, context, audience), null for the web
+     * and the console.
+     */
+    public function getClientOrigin(): ?ShareClientOrigin
+    {
+        return $this->clientOrigin;
+    }
+
+    /**
+     * 2.5.0: the client channel of the write (e.g. `desktop`), null for the web and the console.
+     */
+    public function getChannel(): ?string
+    {
+        return $this->clientOrigin?->channel;
     }
 }

@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use DateTimeInterface;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query;
+use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 use Nowo\TransactionDoctrine\HostFlushProbe;
 use Nowo\YopassBundle\Creator\CreatorId;
@@ -33,7 +34,7 @@ use function preg_match;
 /**
  * Doctrine ORM implementation for PostgreSQL, MySQL, MariaDB, SQLite, SQL Server, Oracle, etc.
  */
-final readonly class DoctrineOrmShareRepository implements ShareRepositoryInterface, MaxReadsRaisingShareRepositoryInterface, ExpirationExtendingShareRepositoryInterface, CreatorIdShareRepositoryInterface, ShareSummaryRepositoryInterface, RevokingShareRepositoryInterface
+final readonly class DoctrineOrmShareRepository implements ShareRepositoryInterface, MaxReadsRaisingShareRepositoryInterface, ExpirationExtendingShareRepositoryInterface, CreatorIdShareRepositoryInterface, ShareSummaryRepositoryInterface, RevokingShareRepositoryInterface, CiphertextBlankingShareRepositoryInterface, StateFilteringShareRepositoryInterface
 {
     use ResolvesEntityManagerTrait;
 
@@ -105,12 +106,26 @@ final readonly class DoctrineOrmShareRepository implements ShareRepositoryInterf
             return null;
         }
 
-        return $this->find($id);
+        $share = $this->find($id);
+        if ($share instanceof SecureShare && $share->getReadsLeft() <= 0) {
+            // 2.5.0 (Q-YC-14): the last read blanks the stored ciphertext in the same unit of work (the row is locked by
+            // the read above inside the bundle's write unit). The share returned still holds it for this reader.
+            $this->execute($this->em()->createQueryBuilder()
+                ->update(SecureShare::class, 's')
+                ->set('s.ciphertext', ':blank')
+                ->where('s.id = :id')
+                ->andWhere('s.readsLeft <= 0')
+                ->setParameter('blank', '')
+                ->setParameter('id', $id)
+                ->getQuery());
+        }
+
+        return $share;
     }
 
     /**
-     * One conditional UPDATE (`reads_left = reads_left + delta` where not revoked and max reads unchanged); a managed
-     * instance is refreshed afterwards.
+     * One conditional UPDATE (`reads_left = reads_left + delta` where not revoked, not blanked and max reads unchanged);
+     * a managed instance is refreshed afterwards.
      */
     public function raiseMaxReads(SecureShare $share, int $maxReads): bool
     {
@@ -125,6 +140,9 @@ final readonly class DoctrineOrmShareRepository implements ShareRepositoryInterf
             ->set('s.maxReads', ':maxReads')
             ->where('s.id = :id')
             ->andWhere('s.revokedAt IS NULL')
+            // 2.5.0 (ZMT-M2): never bring a blanked share back (its last read or the purge ran meanwhile).
+            ->andWhere('s.ciphertext <> :blank')
+            ->setParameter('blank', '')
             ->andWhere('s.maxReads = :oldMaxReads')
             ->setParameter('delta', $maxReads - $oldMaxReads)
             ->setParameter('maxReads', $maxReads)
@@ -140,8 +158,8 @@ final readonly class DoctrineOrmShareRepository implements ShareRepositoryInterf
     }
 
     /**
-     * One conditional UPDATE (`expires_at = :new` where not revoked and the stored expiration is earlier, 1.21.0); a
-     * managed instance is refreshed afterwards.
+     * One conditional UPDATE (`expires_at = :new` where not revoked, not blanked (2.5.0) and the stored expiration is
+     * earlier, 1.21.0); a managed instance is refreshed afterwards.
      */
     public function extendExpiration(SecureShare $share, DateTimeImmutable $expiresAt): bool
     {
@@ -150,6 +168,9 @@ final readonly class DoctrineOrmShareRepository implements ShareRepositoryInterf
             ->set('s.expiresAt', ':expiresAt')
             ->where('s.id = :id')
             ->andWhere('s.revokedAt IS NULL')
+            // 2.5.0 (ZMT-M2): never bring a blanked share back (its last read or the purge ran meanwhile).
+            ->andWhere('s.ciphertext <> :blank')
+            ->setParameter('blank', '')
             ->andWhere('s.expiresAt < :expiresAt')
             ->setParameter('expiresAt', $expiresAt)
             ->setParameter('id', $share->getId())
@@ -173,9 +194,12 @@ final readonly class DoctrineOrmShareRepository implements ShareRepositoryInterf
             ->update(SecureShare::class, 's')
             ->set('s.revokedAt', ':now')
             ->set('s.readsLeft', '0')
+            // 2.5.0 (Q-YC-14): nothing can read a revoked share any more, so its ciphertext goes in the same write.
+            ->set('s.ciphertext', ':blank')
             ->where('s.id = :id')
             ->andWhere('s.revokedAt IS NULL')
             ->setParameter('now', $this->now())
+            ->setParameter('blank', '')
             ->setParameter('id', $share->getId())
             ->getQuery());
 
@@ -233,6 +257,48 @@ final readonly class DoctrineOrmShareRepository implements ShareRepositoryInterf
         );
 
         return $this->exact($shares, $value);
+    }
+
+    /**
+     * 2.5.0 (ZMT-M3): counts the creator's active or inactive shares at `$now` in the query.
+     */
+    public function countByCreatorInState(object $creator, bool $active, DateTimeImmutable $now): int
+    {
+        $value = $this->creator($creator);
+        if ($this->mapsCreatorById() && is_string($value)) {
+            return count($this->exactIds($value, null, false, [$active, $now]));
+        }
+
+        return (int) $this->inState($this->em()->createQueryBuilder()->select('COUNT(s.id)')->from(SecureShare::class, 's'), $active, $now)
+            ->andWhere('s.creator = :creator')
+            ->setParameter('creator', $value)
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
+    /**
+     * 2.5.0 (ZMT-M3): one page of the creator's active or inactive shares at `$now`, newest first, filtered and cut in
+     * the query (only the page is loaded).
+     */
+    public function findByCreatorInStatePaginated(object $creator, bool $active, DateTimeImmutable $now, int $limit, int $offset): array
+    {
+        $value = $this->creator($creator);
+        if ($this->mapsCreatorById() && is_string($value)) {
+            return $this->exactPage($value, $limit, $offset, [$active, $now]);
+        }
+
+        /** @var list<SecureShare> $shares */
+        $shares = $this->inState($this->em()->createQueryBuilder()->select('s')->from(SecureShare::class, 's'), $active, $now)
+            ->andWhere('s.creator = :creator')
+            ->setParameter('creator', $value)
+            ->orderBy('s.createdAt', 'DESC')
+            ->addOrderBy('s.id', 'DESC')
+            ->setFirstResult(max(0, $offset))
+            ->setMaxResults(max(0, $limit))
+            ->getQuery()
+            ->getResult();
+
+        return $shares;
     }
 
     /**
@@ -309,6 +375,59 @@ final readonly class DoctrineOrmShareRepository implements ShareRepositoryInterf
         } while ($deleted > 0 && count($rows) === self::PURGE_CHUNK);
 
         return $removed;
+    }
+
+    /**
+     * 2.5.0 (Q-YC-14): blanks the ciphertext of unreadable shares in chunks by primary key, each its own statement (as the
+     * retention purge, REQ-RUNTIME-003 rule 9); the condition is checked again by the write.
+     */
+    public function blankUnreadable(DateTimeImmutable $now): int
+    {
+        $blanked = 0;
+        do {
+            /** @var list<array{id: string}> $rows */
+            $rows = $this->unreadable($this->em()->createQueryBuilder()->select('s.id AS id')->from(SecureShare::class, 's'), $now)
+                ->orderBy('s.id', 'ASC')
+                ->setMaxResults(self::PURGE_CHUNK)
+                ->getQuery()
+                ->getArrayResult();
+            if ($rows === []) {
+                break;
+            }
+
+            $updated = $this->execute($this->unreadable($this->em()->createQueryBuilder()
+                ->update(SecureShare::class, 's')
+                ->set('s.ciphertext', ':blank')
+                ->setParameter('blank', ''), $now)
+                ->andWhere('s.id IN (:ids)')
+                ->setParameter('ids', array_column($rows, 'id'))
+                ->getQuery());
+            $blanked += $updated;
+        } while ($updated > 0 && count($rows) === self::PURGE_CHUNK);
+
+        return $blanked;
+    }
+
+    private function unreadable(QueryBuilder $builder, DateTimeImmutable $now): QueryBuilder
+    {
+        return $builder
+            ->where('s.ciphertext <> :empty')
+            ->andWhere('s.revokedAt IS NOT NULL OR s.expiresAt <= :now OR s.readsLeft <= 0')
+            ->setParameter('empty', '')
+            ->setParameter('now', $now);
+    }
+
+    /**
+     * 2.5.0 (ZMT-M3): restricts `s` to the shares active at `$now` (not revoked, not expired, a read left) or to every
+     * other share. The builder must not have a `where` yet.
+     */
+    private function inState(QueryBuilder $builder, bool $active, DateTimeImmutable $now): QueryBuilder
+    {
+        return $builder
+            ->where($active
+                ? 's.revokedAt IS NULL AND s.expiresAt > :stateNow AND s.readsLeft > 0'
+                : '(s.revokedAt IS NOT NULL OR s.expiresAt <= :stateNow OR s.readsLeft <= 0)')
+            ->setParameter('stateNow', $now);
     }
 
     /**
@@ -549,17 +668,21 @@ final readonly class DoctrineOrmShareRepository implements ShareRepositoryInterf
 
     /**
      * Id mapping (LQ-Y-L1): ids of the shares whose stored creator id is exactly `$creatorId` (optionally created
-     * before a date).
+     * before a date; 2.5.0: optionally only those active or inactive at an instant, ZMT-M3).
+     *
+     * @param array{bool, DateTimeImmutable}|null $state active (true) or inactive (false), and the instant
      *
      * @return list<string>
      */
-    private function exactIds(string $creatorId, ?DateTimeImmutable $before = null, bool $newestFirst = false): array
+    private function exactIds(string $creatorId, ?DateTimeImmutable $before = null, bool $newestFirst = false, ?array $state = null): array
     {
         $query = $this->em()->createQueryBuilder()
             ->select('s.id AS id', 's.creator AS creator')
-            ->from(SecureShare::class, 's')
-            ->where('s.creator = :creator')
-            ->setParameter('creator', $creatorId);
+            ->from(SecureShare::class, 's');
+        if ($state !== null) {
+            $this->inState($query, $state[0], $state[1]);
+        }
+        $query->andWhere('s.creator = :creator')->setParameter('creator', $creatorId);
         if ($before instanceof DateTimeImmutable) {
             $query->andWhere('s.createdAt < :before')->setParameter('before', $before);
         }
@@ -585,11 +708,13 @@ final readonly class DoctrineOrmShareRepository implements ShareRepositoryInterf
      * re-checked with `===` first, then the page is sliced and loaded by primary key, so rows of a look-alike creator
      * (`AbC`, `abc `) that a folding collation returns never take the place of the creator's own shares.
      *
+     * @param array{bool, DateTimeImmutable}|null $state 2.5.0: active (true) or inactive (false), and the instant
+     *
      * @return list<SecureShare>
      */
-    private function exactPage(string $creatorId, int $limit, int $offset): array
+    private function exactPage(string $creatorId, int $limit, int $offset, ?array $state = null): array
     {
-        $ids = array_slice($this->exactIds($creatorId, null, true), max(0, $offset), max(0, $limit));
+        $ids = array_slice($this->exactIds($creatorId, null, true, $state), max(0, $offset), max(0, $limit));
         if ($ids === []) {
             return [];
         }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasSurroundingWhitespace, passwordCandidates, trimPassword } from './yopass-password';
+import { hasSurroundingWhitespace, isPasswordTooShort, passwordCandidates, trimPassword } from './yopass-password';
 
 describe('yopass-password', () => {
     it('removes exactly what String.prototype.trim() removes, for every BMP code point', () => {
@@ -21,6 +21,15 @@ describe('yopass-password', () => {
         expect(hasSurroundingWhitespace('\u0085password')).toBe(false);
         expect(hasSurroundingWhitespace('pass word')).toBe(false);
         expect(trimPassword('  pw ')).toBe('pw');
+    });
+
+    it('counts the minimum length in code points; 0 disables it (2.5.0)', () => {
+        expect(isPasswordTooShort('1234567', 8)).toBe(true);
+        expect(isPasswordTooShort('12345678', 8)).toBe(false);
+        expect(isPasswordTooShort('\u{1F510}'.repeat(7), 8)).toBe(true);
+        expect(isPasswordTooShort('\u{1F510}'.repeat(8), 8)).toBe(false);
+        expect(isPasswordTooShort('', 0)).toBe(false);
+        expect(isPasswordTooShort('a', -1)).toBe(false);
     });
 
     it('tries the password as typed first, then trimmed', () => {

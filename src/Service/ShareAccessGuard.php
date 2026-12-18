@@ -52,6 +52,17 @@ final readonly class ShareAccessGuard implements ShareAccessGuardInterface
             return false;
         }
 
+        return $this->canManageShare($user, $share, $action);
+    }
+
+    /**
+     * 2.5.0: the check of {@see self::canManageId()} on a share already loaded (the client API's list rows: no query per
+     * row). Same owner default and the same {@see ShareAccessCheckEvent}.
+     *
+     * @internal
+     */
+    public function canManageShare(UserRef $user, SecureShare $share, ShareAccessAction $action): bool
+    {
         $creatorId = $share->getCreatorId();
         $granted   = !$user->idIsIdentifier && $creatorId !== null && hash_equals($creatorId, $user->id);
 

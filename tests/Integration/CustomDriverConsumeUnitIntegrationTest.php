@@ -63,6 +63,9 @@ use const PHP_VERSION_ID;
  */
 final class CustomDriverConsumeUnitIntegrationTest extends TestCase
 {
+    /** 2.5.0: a valid v1 envelope (a damaged one is refused before the read, FR-YC-096). */
+    private const CIPHERTEXT = '{"v":1,"mode":"key","box":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}';
+
     private const SHARE_ID = '00000000-0000-4000-8000-0000000000d1';
 
     private EntityManager $host;
@@ -101,7 +104,7 @@ final class CustomDriverConsumeUnitIntegrationTest extends TestCase
         $alice = $this->host->find(GuardUser::class, 7);
         self::assertInstanceOf(GuardUser::class, $alice);
         $share = new SecureShare(self::SHARE_ID, $alice);
-        $share->setCiphertext('cipher')->setExpiresAt(new DateTimeImmutable('+1 day'))->setMaxReads(1);
+        $share->setCiphertext(self::CIPHERTEXT)->setExpiresAt(new DateTimeImmutable('+1 day'))->setMaxReads(1);
         $this->host->persist($share);
         $this->host->flush();
         $this->host->clear();
@@ -155,7 +158,7 @@ final class CustomDriverConsumeUnitIntegrationTest extends TestCase
 
         $retry = $retriever->consume(self::SHARE_ID, $this->workingAccessLog());
         self::assertSame('ok', $retry['status']);
-        self::assertSame('cipher', $retry['ciphertext'] ?? null);
+        self::assertSame(self::CIPHERTEXT, $retry['ciphertext'] ?? null);
         self::assertSame(0, $this->readsLeft());
         self::assertSame(2, $this->accessLogRows());
     }
@@ -169,7 +172,7 @@ final class CustomDriverConsumeUnitIntegrationTest extends TestCase
         $result = $retriever->consume(self::SHARE_ID, $this->failingAccessLog($failure));
 
         self::assertSame('ok', $result['status'], 'never a 409 or a 500 for a read that is already spent');
-        self::assertSame('cipher', $result['ciphertext'] ?? null);
+        self::assertSame(self::CIPHERTEXT, $result['ciphertext'] ?? null);
         self::assertSame(0, $this->readsLeft());
         self::assertCount(1, $logger->records);
         self::assertSame('warning', $logger->records[0]['level']);

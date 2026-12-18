@@ -113,13 +113,17 @@ final class PublicShareControllerTest extends TestCase
     {
         $share = new SecureShare('00000000-0000-4000-8000-000000000003', new TestUser());
         $share
-            ->setCiphertext('{"v":1,"mode":"key","box":"abc"}')
+            ->setCiphertext('{"v":1,"mode":"key","box":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}')
             ->setExpiresAt(new DateTimeImmutable('+1 hour'))
             ->setMaxReads(1);
 
         $shareRepository = $this->createMock(ShareRepositoryInterface::class);
+        $damaged         = (new SecureShare('00000000-0000-4000-8000-000000000004', new TestUser()))
+            ->setCiphertext('{"v":1,"mode":"key","box":"abc"}')
+            ->setExpiresAt(new DateTimeImmutable('+1 hour'))
+            ->setMaxReads(1);
         $shareRepository->method('consumeReadIfAvailable')->willReturnOnConsecutiveCalls($share, null);
-        $shareRepository->method('find')->willReturnOnConsecutiveCalls($share, null);
+        $shareRepository->method('find')->willReturnCallback(static fn (string $id): ?SecureShare => [$share->getId() => $share, $damaged->getId() => $damaged][$id] ?? null);
 
         $controller = new PublicShareController(
             $shareRepository,
@@ -135,8 +139,14 @@ final class PublicShareControllerTest extends TestCase
         $ok   = $controller->consume($share->getId(), $request);
         $gone = $controller->consume('missing', Request::create('/share/missing/consume', 'POST'));
 
+        // FR-YC-096: a stored ciphertext that can never be revealed is refused without spending a read.
+        $refused = $controller->consume($damaged->getId(), Request::create('/share/' . $damaged->getId() . '/consume', 'POST'));
+
         self::assertSame(Response::HTTP_OK, $ok->getStatusCode());
         self::assertSame(Response::HTTP_GONE, $gone->getStatusCode());
+        self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $refused->getStatusCode());
+        self::assertSame(['status' => 'damaged'], json_decode((string) $refused->getContent(), true));
+        self::assertSame(1, $damaged->getReadsLeft());
     }
 
     private function controllerWithShare(SecureShare $share): PublicShareController

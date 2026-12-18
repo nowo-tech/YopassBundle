@@ -84,4 +84,10 @@ final class YopassEvents
      * Fired after shares are removed in bulk ("delete all" or retention purge; {@see ShareBulkDeletedEvent}).
      */
     public const SHARES_BULK_DELETED = 'nowo_yopass.shares_bulk_deleted';
+
+    /**
+     * 2.5.0: a client API request was refused ({@see YopassClientApiDeniedEvent}, FR-YC-061). Audit only; listeners
+     * cannot change the answer.
+     */
+    public const CLIENT_API_DENIED = 'nowo_yopass.client_api_denied';
 }

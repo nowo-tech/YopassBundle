@@ -30,13 +30,14 @@ final class ShareRevokedEvent extends Event
         private readonly DateTimeImmutable $revokedAt,
         private readonly string $payloadKind,
         private readonly ?string $revokedById = null,
+        private readonly ?ShareClientOrigin $clientOrigin = null,
     ) {
     }
 
     /**
      * Copies the metadata of a revoked share; the ciphertext is deliberately left out.
      */
-    public static function fromShare(SecureShare $share, ?UserInterface $revokedBy = null, ?object $creator = null, ?string $revokedById = null): self
+    public static function fromShare(SecureShare $share, ?UserInterface $revokedBy = null, ?object $creator = null, ?string $revokedById = null, ?ShareClientOrigin $clientOrigin = null): self
     {
         return new self(
             $share->getId(),
@@ -45,6 +46,7 @@ final class ShareRevokedEvent extends Event
             $share->getRevokedAt() ?? new DateTimeImmutable(),
             $share->getPayloadKind(),
             $revokedById,
+            $clientOrigin,
         );
     }
 
@@ -118,5 +120,22 @@ final class ShareRevokedEvent extends Event
     public function getOccurredAt(): DateTimeImmutable
     {
         return $this->revokedAt;
+    }
+
+    /**
+     * 2.5.0 (FR-YC-060): the client API origin of the write (channel, token id, context, audience), null for the web
+     * and the console.
+     */
+    public function getClientOrigin(): ?ShareClientOrigin
+    {
+        return $this->clientOrigin;
+    }
+
+    /**
+     * 2.5.0: the client channel of the write (e.g. `desktop`), null for the web and the console.
+     */
+    public function getChannel(): ?string
+    {
+        return $this->clientOrigin?->channel;
     }
 }

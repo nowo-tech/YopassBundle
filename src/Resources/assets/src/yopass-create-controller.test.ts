@@ -19,6 +19,7 @@ const ERRORS = JSON.stringify({
     SECRET_REQUIRED: 'Please enter a secret.',
     PASSWORD_REQUIRED: 'Please enter a password.',
     PASSWORD_WHITESPACE: 'No spaces around the password.',
+    PASSWORD_TOO_SHORT: 'Too short.',
     SECRET_TOO_LARGE: 'Secret is too large.',
 });
 
@@ -26,6 +27,7 @@ type Options = {
     fileEnabled?: boolean;
     maxSecretChars?: number;
     counterFormat?: string;
+    minPasswordLength?: number;
 };
 
 function markup(options: Options = {}): string {
@@ -34,6 +36,7 @@ function markup(options: Options = {}): string {
              data-create-file-enabled-value="${options.fileEnabled ? 'true' : 'false'}"
              data-create-max-file-bytes-value="1024"
              data-create-max-secret-chars-value="${options.maxSecretChars ?? 10}"
+             data-create-min-password-length-value="${options.minPasswordLength ?? 0}"
              data-create-counter-class-value="muted"
              data-create-counter-limit-class-value="limit"
              data-create-tab-class-value="tab"
@@ -363,6 +366,28 @@ describe('yopass-create-controller', () => {
             await vi.waitFor(() => expect(submitSpy).toHaveBeenCalledTimes(1));
             expect(field.hasAttribute('aria-invalid')).toBe(false);
             expect(field.hasAttribute('aria-describedby')).toBe(false);
+        });
+
+        it('refuses a password under sharing.min_password_length, counted in code points (2.5.0)', async () => {
+            await mount({ minPasswordLength: 8 });
+            typeSecret('guarded');
+            target<HTMLInputElement>('encryptionPassword').click();
+            const field = target<HTMLInputElement>('customPassword');
+            field.value = '1234567';
+            vi.mocked(encryptPayload).mockClear();
+
+            submitForm();
+
+            await vi.waitFor(() => expect(errorText()).toBe('Too short.'));
+            expect(encryptPayload).not.toHaveBeenCalled();
+            expect(submitSpy).not.toHaveBeenCalled();
+            expect(field.getAttribute('aria-invalid')).toBe('true');
+
+            // Eight code points (four outside the BMP, twelve UTF-16 units): accepted.
+            vi.mocked(encryptPayload).mockResolvedValueOnce({ ciphertext: '{"v":1,"mode":"password","salt":"s","box":"b"}' });
+            field.value = 'abcd\u{1F510}\u{1F511}\u{1F512}\u{1F513}';
+            submitForm();
+            await vi.waitFor(() => expect(submitSpy).toHaveBeenCalledTimes(1));
         });
 
         it('requires a password in password mode', async () => {

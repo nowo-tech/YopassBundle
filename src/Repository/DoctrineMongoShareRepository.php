@@ -11,6 +11,7 @@ use Doctrine\Persistence\ManagerRegistry;
 use MongoDB\BSON\ObjectId;
 use MongoDB\BSON\UTCDateTime;
 use MongoDB\DeleteResult;
+use MongoDB\UpdateResult;
 use Nowo\YopassBundle\Creator\CreatorId;
 use Nowo\YopassBundle\Creator\CreatorReferenceResolverInterface;
 use Nowo\YopassBundle\Doctrine\YopassDocumentManager;
@@ -26,7 +27,7 @@ use function preg_match;
 /**
  * Doctrine MongoDB ODM implementation for MongoDB deployments.
  */
-final readonly class DoctrineMongoShareRepository implements ShareRepositoryInterface, CreatorIdShareRepositoryInterface
+final readonly class DoctrineMongoShareRepository implements ShareRepositoryInterface, CreatorIdShareRepositoryInterface, CiphertextBlankingShareRepositoryInterface, StateFilteringShareRepositoryInterface
 {
     use ResolvesDocumentManagerTrait;
 
@@ -92,7 +93,38 @@ final readonly class DoctrineMongoShareRepository implements ShareRepositoryInte
             ->getQuery()
             ->execute();
 
-        return $document instanceof SecureShareDocument ? $this->toEntity($document) : null;
+        if (!$document instanceof SecureShareDocument) {
+            return null;
+        }
+        $share = $this->toEntity($document);
+        if ($share->getReadsLeft() <= 0) {
+            // 2.5.0 (Q-YC-14): the last read blanks the stored ciphertext (a second conditional write right after the
+            // read; no read can match the share any more). The share returned still holds it for this reader.
+            $this->dm()->createQueryBuilder(SecureShareDocument::class)
+                ->updateOne()
+                ->field('_id')->equals($id)
+                ->field('readsLeft')->lte(0)
+                ->field('ciphertext')->set('')
+                ->getQuery()
+                ->execute();
+        }
+
+        return $share;
+    }
+
+    /**
+     * 2.5.0 (Q-YC-14): blanks the ciphertext of every expired, revoked or consumed share in one update.
+     */
+    public function blankUnreadable(DateTimeImmutable $now): int
+    {
+        $builder = $this->dm()->createQueryBuilder(SecureShareDocument::class)->updateMany();
+        $builder->field('ciphertext')->notEqual('');
+        $builder->addOr($builder->expr()->field('revokedAt')->notEqual(null));
+        $builder->addOr($builder->expr()->field('expiresAt')->lte($now));
+        $builder->addOr($builder->expr()->field('readsLeft')->lte(0));
+        $result = $builder->field('ciphertext')->set('')->getQuery()->execute();
+
+        return $result instanceof UpdateResult ? $result->getModifiedCount() : 0;
     }
 
     /**
@@ -150,6 +182,38 @@ final readonly class DoctrineMongoShareRepository implements ShareRepositoryInte
             ->execute();
 
         // execute() returns a cursor iterator, not an array (array_map() threw a TypeError before 1.16).
+        return $this->exactShares($documents, $value);
+    }
+
+    /**
+     * 2.5.0 (ZMT-M3): counts the creator's active or inactive shares at `$now` in the query.
+     */
+    public function countByCreatorInState(object $creator, bool $active, DateTimeImmutable $now): int
+    {
+        $value  = $this->creator($creator);
+        $result = $this->inState($this->creatorQuery($value), $active, $now)
+            ->count()
+            ->getQuery($this->exactOptions($value))
+            ->execute();
+
+        return is_int($result) ? $result : 0;
+    }
+
+    /**
+     * 2.5.0 (ZMT-M3): one page of the creator's active or inactive shares at `$now`, newest first, filtered and cut in
+     * the query (only the page is loaded).
+     */
+    public function findByCreatorInStatePaginated(object $creator, bool $active, DateTimeImmutable $now, int $limit, int $offset): array
+    {
+        $value = $this->creator($creator);
+        /** @var iterable<SecureShareDocument> $documents */
+        $documents = $this->inState($this->creatorQuery($value), $active, $now)
+            ->sort('createdAt', 'desc')
+            ->limit($limit)
+            ->skip($offset)
+            ->getQuery($this->exactOptions($value))
+            ->execute();
+
         return $this->exactShares($documents, $value);
     }
 
@@ -328,6 +392,26 @@ final readonly class DoctrineMongoShareRepository implements ShareRepositoryInte
     private function creatorQuery(object|string $value): Builder
     {
         return $this->dm()->createQueryBuilder(SecureShareDocument::class)->field('creator')->equals($value);
+    }
+
+    /**
+     * 2.5.0 (ZMT-M3): restricts a query to the shares active at `$now` (not revoked, not expired, a read left) or to
+     * every other share.
+     */
+    private function inState(Builder $builder, bool $active, DateTimeImmutable $now): Builder
+    {
+        if ($active) {
+            $builder->field('revokedAt')->equals(null);
+            $builder->field('expiresAt')->gt($now);
+            $builder->field('readsLeft')->gt(0);
+
+            return $builder;
+        }
+        $builder->addOr($builder->expr()->field('revokedAt')->notEqual(null));
+        $builder->addOr($builder->expr()->field('expiresAt')->lte($now));
+        $builder->addOr($builder->expr()->field('readsLeft')->lte(0));
+
+        return $builder;
     }
 
     /**

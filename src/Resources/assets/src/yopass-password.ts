@@ -38,3 +38,11 @@ export function passwordCandidates(typed: string): string[] {
 
     return trimmed === typed ? [typed] : [typed, trimmed];
 }
+
+/**
+ * Whether the password is shorter than the minimum (2.5.0, `sharing.min_password_length`, Q-YC-15), counted in Unicode
+ * code points. A minimum of 0 or less disables the check.
+ */
+export function isPasswordTooShort(password: string, minLength: number): boolean {
+    return minLength > 0 && Array.from(password).length < minLength;
+}

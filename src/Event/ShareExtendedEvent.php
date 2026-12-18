@@ -37,6 +37,7 @@ final class ShareExtendedEvent extends Event
         private readonly string $payloadKind,
         private readonly ?string $extendedById = null,
         ?DateTimeImmutable $occurredAt = null,
+        private readonly ?ShareClientOrigin $clientOrigin = null,
     ) {
         $this->occurredAt = $occurredAt ?? new DateTimeImmutable();
     }
@@ -44,7 +45,7 @@ final class ShareExtendedEvent extends Event
     /**
      * Builds the event from the share after the change and the limits before it.
      */
-    public static function fromShare(SecureShare $share, DateTimeImmutable $oldExpiresAt, int $oldMaxReads, ?UserInterface $extendedBy = null, ?object $creator = null, ?string $extendedById = null, ?DateTimeImmutable $occurredAt = null): self
+    public static function fromShare(SecureShare $share, DateTimeImmutable $oldExpiresAt, int $oldMaxReads, ?UserInterface $extendedBy = null, ?object $creator = null, ?string $extendedById = null, ?DateTimeImmutable $occurredAt = null, ?ShareClientOrigin $clientOrigin = null): self
     {
         return new self(
             $share->getId(),
@@ -57,6 +58,7 @@ final class ShareExtendedEvent extends Event
             $share->getPayloadKind(),
             $extendedById,
             $occurredAt,
+            $clientOrigin,
         );
     }
 
@@ -154,5 +156,22 @@ final class ShareExtendedEvent extends Event
     public function getOccurredAt(): DateTimeImmutable
     {
         return $this->occurredAt;
+    }
+
+    /**
+     * 2.5.0 (FR-YC-060): the client API origin of the write (channel, token id, context, audience), null for the web
+     * and the console.
+     */
+    public function getClientOrigin(): ?ShareClientOrigin
+    {
+        return $this->clientOrigin;
+    }
+
+    /**
+     * 2.5.0: the client channel of the write (e.g. `desktop`), null for the web and the console.
+     */
+    public function getChannel(): ?string
+    {
+        return $this->clientOrigin?->channel;
     }
 }
