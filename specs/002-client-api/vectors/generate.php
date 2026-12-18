@@ -12,7 +12,7 @@ function seq(int $start, int $len): string
         $s .= chr(($start + $i) & 0xFF);
     }
 
-return $s;
+    return $s;
 }
 function b64(string $b): string
 {
