@@ -23,18 +23,23 @@ final readonly class ShareRetriever
 {
     private ClockInterface $clock;
 
+    private CommittedReadFollowUp $followUp;
+
     /**
      * Creates the retriever with the repository, an optional clock and (1.17) the notifier that dispatches
      * {@see YopassEvents::SHARE_CONSUMED} (no event without one). With the Doctrine ORM driver (1.21.0) the bundle passes
-     * its {@see ShareWriteUnit}: the read and the work given to {@see consume()} commit together.
+     * its {@see ShareWriteUnit}: the read and the work given to {@see consume()} commit together. 2.4.2: the custom driver on
+     * a relational platform gets the write unit too; `$followUp` runs that work when no unit wraps the read.
      */
     public function __construct(
         private ShareRepositoryInterface $shareRepository,
         ?ClockInterface $clock = null,
         private ?ShareConsumedNotifier $consumedNotifier = null,
         private ?ShareWriteUnit $writeUnit = null,
+        ?CommittedReadFollowUp $followUp = null,
     ) {
-        $this->clock = $clock ?? new Clock();
+        $this->clock    = $clock ?? new Clock();
+        $this->followUp = $followUp ?? new CommittedReadFollowUp();
     }
 
     /**
@@ -47,8 +52,14 @@ final readonly class ShareRetriever
      * `$inUnit` (1.21.0; the public controller writes the access log row there) runs with the consumed share right after
      * the read, in the same transaction when the bundle's write unit is wired (Doctrine ORM driver): if it fails, or a
      * lock conflict happens, the read is rolled back and nobody received the ciphertext. The event is dispatched and the
-     * ciphertext returned only after the commit. Without a write unit (MongoDB, custom repository) the read is stored
-     * on its own and `$inUnit` runs after it.
+     * ciphertext returned only after the commit. The write unit is wired with the Doctrine ORM driver and (2.4.2) with
+     * the custom driver on a relational platform; it covers the host repository's read when that read goes through
+     * the connection of `database.entity_manager`.
+     *
+     * Without a write unit (MongoDB, custom driver on a non-relational platform) the read is stored on its own and
+     * `$inUnit` runs after it. The read is then already spent, so a failure of `$inUnit` is logged as a warning (share
+     * reference prefix only, never the id) and the ciphertext is still returned (2.4.2): answering an error would spend
+     * the read without delivering it.
      *
      * @param (Closure(SecureShare): void)|null $inUnit
      *
@@ -56,15 +67,21 @@ final readonly class ShareRetriever
      */
     public function consume(string $shareId, ?Closure $inUnit = null): array
     {
-        $consume = function () use ($shareId, $inUnit): ?SecureShare {
+        if ($this->writeUnit instanceof ShareWriteUnit) {
+            $share = $this->writeUnit->run(function () use ($shareId, $inUnit): ?SecureShare {
+                $share = $this->shareRepository->consumeReadIfAvailable($shareId);
+                if ($share instanceof SecureShare && $inUnit instanceof Closure) {
+                    $inUnit($share);
+                }
+
+                return $share;
+            });
+        } else {
             $share = $this->shareRepository->consumeReadIfAvailable($shareId);
             if ($share instanceof SecureShare && $inUnit instanceof Closure) {
-                $inUnit($share);
+                $this->followUp->run($share, $inUnit);
             }
-
-            return $share;
-        };
-        $share = $this->writeUnit instanceof ShareWriteUnit ? $this->writeUnit->run($consume) : $consume();
+        }
 
         if ($share instanceof SecureShare) {
             $this->consumedNotifier?->notify($share, $this->now());

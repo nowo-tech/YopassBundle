@@ -1,0 +1,33 @@
+# Exclude development files from git archive (the GitHub / Packagist dist zipball), like the sibling kits.
+# The installed bundle keeps src/ (with the built assets), docs/, examples/, composer.json, README and LICENSE.
+/demo export-ignore
+/tests export-ignore
+/specs export-ignore
+/.cursor export-ignore
+/.cursorignore export-ignore
+/.github export-ignore
+/.githooks export-ignore
+/.scripts export-ignore
+/scripts export-ignore
+/.specify export-ignore
+/.symfony export-ignore
+/.gitattributes export-ignore
+/.gitignore export-ignore
+/.gitguardian.yaml export-ignore
+/.php-cs-fixer.dist.php export-ignore
+/.twig-cs-fixer.php export-ignore
+/.scrutinizer.yml export-ignore
+/Dockerfile export-ignore
+/docker-compose.yml export-ignore
+/Makefile export-ignore
+/igor.json export-ignore
+/phpstan.neon.dist export-ignore
+/phpunit.xml.dist export-ignore
+/rector.php export-ignore
+/package.json export-ignore
+/pnpm-lock.yaml export-ignore
+/tsconfig.json export-ignore
+/vite.config.ts export-ignore
+/vitest.config.ts export-ignore
+/build-info.json export-ignore
+/src/Resources/assets/**/*.test.ts export-ignore
