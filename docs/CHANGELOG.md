@@ -79,6 +79,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A failing access log could spend a read nobody received** (ZMO-L3). Affects the `custom` database driver on a
+  relational platform since 1.21.0, and every driver before 1.21.0 (the read and the access log row were never in one
+  transaction then). The custom driver's consume stored the host repository's read on its own (autocommit), then wrote
+  the access log row in a separate transaction: when that write failed (schema mismatch, constraint, lost connection,
+  lock wait timeout) the answer was an error — for a lock conflict even `409` `CONFLICT_001` ("nothing committed, retry")
+  — while the read was already spent, and the retry got `410`.
+  - The custom driver on a relational platform now gets the bundle's write unit, as the Doctrine ORM driver: the read
+    and its access log row commit together on the connection of `database.entity_manager`, so a failure rolls the read
+    back. This covers a host repository that reads through that connection (one built on the application's entity
+    manager or decorating the bundle's ORM repository); a repository on another connection still commits its read on
+    its own (`docs/CONCURRENCY.md`). Extensions of the custom driver run in the same write unit.
+  - Without a write unit (a non-relational custom platform, a host `access_log.repository` with MongoDB) the read is
+    committed first: a failing access log is now logged as a warning (share reference prefix only, never the id) and
+    the ciphertext is still returned, instead of an error for a read that is gone. It is never answered `409`. New internal service `Service\CommittedReadFollowUp`.
+- **Reveal page**: a consume answer that arrives after the page was hidden (`pagehide`, back/forward cache) or the
+  controller disconnected is dropped; its ciphertext is never stored or shown (v-I1).
+- **Demo**: the platform rule no longer counts UiKit's card copy of the page header's primary action
+  (`data-nowo-ui-card-primary`, Yopass 2.4.0 UM-8) as a second primary button (`primary-buttons:2` on `/tools/yopass`).
+
+### Changed
+
+- **Dist package**: a `.gitattributes` keeps development files (demo, tests, specs, CI and tooling configuration, the
+  TypeScript sources' tests and build configuration) out of the Packagist / GitHub archive. The installed bundle keeps
+  `src/` (with the built assets), `docs/`, `examples/`, `composer.json`, README and LICENSE.
+
 ## [2.4.1] - 2026-12-18
 
 ### Fixed
