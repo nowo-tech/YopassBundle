@@ -59,9 +59,18 @@ Off, with no route, until the host sets `client_api.principal_resolver`. [API.md
 | Duplicate creates | `Idempotency-Key` required on create; the claim is part of the insert's unit of work. |
 | Clipboard and chat | The key or password never transits the server; clients should clear the clipboard after a timeout and never paste the key into the same channel as the link. |
 | Leftover ciphertext | Revoke, the last read and the purge of inactive shares blank the stored ciphertext. |
+| Another person's roles (kept-alive worker) | The API path runs with no security token of its own, so the token storage may still hold the previous web request's user (FrankenPHP worker without kernel reset). The default policy decides on the principal's `UserRef` whenever the token's user is not that person (same id, read the same way). **A custom `YopassAccessPolicyInterface` must decide from the `UserRef` it is given, never from `Security`.** |
+| Host listeners on API requests | `share_access_check` and `share_list_query` listeners must take the user from the event and the tenant from `YopassClientCallAccessor`, never from `Security::getUser()` or the web session (both can be stale or absent on the API path). |
+| Resolver as an oracle | The resolver must validate the token **before** it throws `YopassModuleForbiddenException`, so an invalid token never learns whether its person may use Yopass. |
 
 Audit: `YopassClientApiDeniedEvent` (reason, token id, person, IP prefix /24 or /64, route) and the client origin on the
 lifecycle events (channel, token id, context, audience). Neither carries the token, a body value or a full IP.
+
+Host checklist before turning the API on: a `security: false` (stateless, no session) firewall for
+`<prefix>/yopass/v1`; `framework.trusted_hosts`, and `framework.trusted_proxies` behind a proxy (otherwise every client
+shares the `unknown` IP budget); no request-body logging on that path; a shared `cache.app` pool (Redis or similar) on
+multi-node deployments (see [CONFIGURATION.md](CONFIGURATION.md#client-api-250) for the budgets); the resolver and the
+host listeners as above.
 
 ## E2E encryption model
 

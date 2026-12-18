@@ -12,8 +12,10 @@ use Symfony\Component\Security\Core\User\UserInterface;
  * security token (role hierarchy included), whatever user is passed. Deny by default: an empty role list grants
  * nothing.
  *
- * 2.5.0 (Q-YC-7): when the security token holds no user (the stateless client API), it decides on the roles of the
- * {@see UserRef} it is given, as the principal resolver reported them (no role hierarchy). The web is unchanged.
+ * 2.5.0 (Q-YC-7, ZMT-M1): when it is given a {@see UserRef} that is not the security token's own user (the stateless
+ * client API: no token, or a token left over from another request in a kept-alive worker), it decides on that
+ * reference's roles, as the principal resolver reported them (no role hierarchy). The token decides only for its own
+ * user (same id, and both ids or both identifiers): the web, which always passes the signed-in user, is unchanged.
  */
 final readonly class ConfigurableYopassAccessChecker implements YopassAccessPolicyInterface
 {
@@ -94,8 +96,9 @@ final readonly class ConfigurableYopassAccessChecker implements YopassAccessPoli
      */
     private function hasAnyRole(array $roles, ?UserRef $user): bool
     {
-        // Q-YC-7: without a user in the security token, the given reference's own roles decide.
-        $byReference = $user instanceof UserRef && !$this->security->getUser() instanceof UserInterface;
+        // Q-YC-7, ZMT-M1: a reference that is not the token's own user decides on its own roles, so a missing or stale
+        // token (kept-alive worker, `security: false` firewall) never lends its roles to another person.
+        $byReference = $user instanceof UserRef && !$this->isTokenUser($user);
         foreach ($roles as $role) {
             if ($byReference ? $user->hasRole($role) : $this->security->isGranted($role)) {
                 return true;
@@ -103,5 +106,16 @@ final readonly class ConfigurableYopassAccessChecker implements YopassAccessPoli
         }
 
         return false;
+    }
+
+    /**
+     * Whether the security token holds the user the reference describes (same id, read the same way).
+     */
+    private function isTokenUser(UserRef $user): bool
+    {
+        $tokenUser = $this->security->getUser();
+        $reference = $tokenUser instanceof UserInterface ? YopassAccessDecider::userRef($tokenUser) : null;
+
+        return $reference instanceof UserRef && $reference->id === $user->id && $reference->idIsIdentifier === $user->idIsIdentifier;
     }
 }

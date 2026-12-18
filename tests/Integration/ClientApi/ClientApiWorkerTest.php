@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Nowo\YopassBundle\Tests\Integration\ClientApi;
 
+use Nowo\YopassBundle\Tests\Stub\TestUser;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\HttpKernel;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
+use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
+use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 
 use function array_column;
 use function array_diff;
@@ -93,6 +96,33 @@ final class ClientApiWorkerTest extends ClientApiKernelTestCase
         $growth = memory_get_usage() - $baseline;
         self::assertSame(['id-test-token-bob'], $tokens->revoked);
         self::assertLessThan(self::MEMORY_MARGIN, $growth, sprintf('Memory grew by %d bytes over %d rounds after the warm-up.', $growth, self::ROUNDS - self::WARM_UP));
+    }
+
+    /**
+     * ZMT-M1: in a kept-alive worker the security token storage keeps whatever the previous request left in it (the
+     * API's `security: false` path never overwrites it). The policy features follow the API principal, never that
+     * token: a stale token holding the create role does not lend it to carol, and a stale `ROLE_USER` token does not
+     * take anything away from the fully granted ann.
+     */
+    public function testAStaleSecurityTokenNeverDecidesTheApiPrincipalsFeatures(): void
+    {
+        $this->boot();
+        $this->http = $this->service('http_kernel', HttpKernel::class);
+        $storage    = $this->service('security.token_storage', TokenStorageInterface::class);
+
+        $roles = ['ROLE_YOPASS', 'ROLE_YOPASS_CREATE', 'ROLE_YOPASS_REVOKE'];
+        $storage->setToken(new UsernamePasswordToken(new TestUser('stale', 'stale@example.com', $roles), 'main', $roles));
+        $options = $this->decode($this->send('GET', 'options', 'test-token-nocreate', 'acme'));
+        self::assertFalse($options['can_create'], 'carol has no create role; the stale token does.');
+        $create = $this->send('POST', 'shares', 'test-token-nocreate', 'acme', ['payload' => self::envelope()], ['HTTP_IDEMPOTENCY_KEY' => self::key()]);
+        self::assertSame(403, $create->getStatusCode(), (string) $create->getContent());
+        self::assertSame('feature_forbidden', $this->decode($create)['error']);
+
+        $storage->setToken(new UsernamePasswordToken(new TestUser('stale', 'stale@example.com', ['ROLE_USER']), 'main', ['ROLE_USER']));
+        $options = $this->decode($this->send('GET', 'options', 'test-token-ann', 'acme'));
+        self::assertTrue($options['can_create'], 'ann is fully granted; the stale token holds only ROLE_USER.');
+        $create = $this->send('POST', 'shares', 'test-token-ann', 'acme', ['payload' => self::envelope()], ['HTTP_IDEMPOTENCY_KEY' => self::key()]);
+        self::assertSame(201, $create->getStatusCode(), (string) $create->getContent());
     }
 
     /**
