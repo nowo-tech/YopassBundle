@@ -4,6 +4,7 @@
 
 - [Unreleased](#unreleased)
 - [To 2.5.0](#to-250)
+- [To 2.4.2](#to-242)
 - [To 2.4.1](#to-241)
 - [To 2.4.0](#to-240)
 - [To 2.3.0](#to-230)
@@ -186,6 +187,14 @@ change is required; the client API stays off until you set `nowo_yopass.client_a
   `getClientOrigin()` / `getChannel()` (trailing optional constructor argument; `null` for the web and the console).
 - **Behind a proxy**: the client API builds share links from the request's origin; set `framework.trusted_hosts` (and
   `trusted_proxies`) before you turn it on ([SECURITY.md](SECURITY.md)).
+
+## To 2.4.2
+
+From **2.4.1**:
+
+```bash
+composer update nowo-tech/yopass-bundle
+```
 
 ## To 2.4.1
 

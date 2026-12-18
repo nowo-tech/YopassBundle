@@ -311,6 +311,48 @@ describe('share-reveal-controller', () => {
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
+    it('drops a consume answer that arrives after pagehide (v-I1)', async () => {
+        const { ciphertext, key } = await encryptText('late');
+        storeShareKey('share-1', 'key', key);
+        let release: (value: unknown) => void = () => undefined;
+        fetchMock.mockReturnValueOnce(new Promise((resolve) => {
+            release = resolve;
+        }));
+
+        await mount();
+        window.dispatchEvent(new Event('pagehide'));
+        release({ ok: true, status: 200, json: () => Promise.resolve({ status: 'ok', ciphertext }) });
+        await vi.waitFor(() => expect(target<HTMLButtonElement>('revealButton').disabled).toBe(false));
+
+        expect(visible('output')).toBe(false);
+        expect(visible('error')).toBe(false);
+        // Nothing was kept: a new reveal asks the server again.
+        respondWith({ status: 'consumed' }, 410);
+        target('revealButton').click();
+        await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    });
+
+    it('drops a consume answer that arrives after disconnect (v-I1)', async () => {
+        const { ciphertext, key } = await encryptText('gone');
+        storeShareKey('share-1', 'key', key);
+        let release: (value: unknown) => void = () => undefined;
+        fetchMock.mockReturnValueOnce(new Promise((resolve) => {
+            release = resolve;
+        }));
+
+        const controller = await mount();
+        const pending = controller.reveal();
+        const output = target('output');
+        app?.stop();
+        app = null;
+        release({ ok: false, status: 0, json: () => Promise.reject(new Error('aborted')) });
+        await pending;
+
+        expect(output.hidden).toBe(true);
+        expect(output.textContent).toBe('');
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
     it('a late refusal never hides a secret already on screen', async () => {
         const { ciphertext, key } = await encryptText('kept');
         storeShareKey('share-1', 'key', key);

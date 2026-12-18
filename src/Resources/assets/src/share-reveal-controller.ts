@@ -10,7 +10,10 @@ import {
 } from './yopass-share-url';
 
 /** One consume: the ciphertext of the spent read, or the error code to show. */
-type ConsumeOutcome = { ciphertext: string; error?: undefined } | { ciphertext?: undefined; error: string };
+type ConsumeOutcome =
+    | { ciphertext: string; error?: undefined; dropped?: undefined }
+    | { ciphertext?: undefined; error: string; dropped?: undefined }
+    | { ciphertext?: undefined; error?: undefined; dropped: true };
 
 /**
  * Fetches ciphertext and decrypts locally (E2E — key never sent to server).
@@ -85,8 +88,15 @@ export default class extends Controller {
     /** The secret is on screen: a late refusal (another tab spent the last read meanwhile) must not hide it. */
     private revealed = false;
 
+    /**
+     * 2.4.2 (v-I1): bumped on `pagehide` and on disconnect. A consume answer that arrives after either belongs to a page
+     * that is gone: it is dropped (its ciphertext is never stored or shown).
+     */
+    private generation = 0;
+
     private readonly forgetCiphertext = (): void => {
         this.consumedCiphertext = null;
+        this.generation++;
     };
 
     connect(): void {
@@ -141,6 +151,10 @@ export default class extends Controller {
 
         if (ciphertext === null) {
             const outcome = await this.consumeOnce();
+
+            if (outcome.dropped === true) {
+                return;
+            }
 
             if (outcome.ciphertext === undefined) {
                 this.showError(outcome.error);
@@ -213,6 +227,7 @@ export default class extends Controller {
      * keeps the server's status (`consumed`, `expired`, `revoked`, `conflict`, …).
      */
     private async consume(): Promise<ConsumeOutcome> {
+        const generation = this.generation;
         let response: Response;
         let data: { status?: unknown; ciphertext?: unknown } | null;
         try {
@@ -224,7 +239,12 @@ export default class extends Controller {
             });
             data = await response.json().catch(() => null) as { status?: unknown; ciphertext?: unknown } | null;
         } catch {
-            return { error: 'LOAD_FAILED' };
+            return generation !== this.generation ? { dropped: true } : { error: 'LOAD_FAILED' };
+        }
+
+        if (generation !== this.generation) {
+            // The page was hidden or the controller disconnected while the request ran.
+            return { dropped: true };
         }
 
         const status = typeof data?.status === 'string' ? data.status : '';

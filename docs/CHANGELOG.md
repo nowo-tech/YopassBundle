@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Table of contents
 
 - [[Unreleased]](#unreleased)
+- [[2.4.2] - 2026-12-18](#242---2026-12-18)
 - [[2.4.1] - 2026-12-18](#241---2026-12-18)
 - [[2.4.0] - 2026-12-15](#240---2026-12-15)
 - [[2.3.0] - 2026-12-15](#230---2026-12-15)
@@ -123,6 +124,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reached the host repository as a `CreatorId`, which the relation column cannot store (the flush failed). It is now a
   reference on the bundle's own entity manager. Affects `>= 2.1.0 < 2.5.0`, custom driver on a relational platform with
   `user_mapping: relation` only.
+
+## [2.4.2] - 2026-12-18
+
+### Fixed
+
+- **A failing access log could spend a read nobody received** (ZMO-L3). Affects the `custom` database driver on a
+  relational platform since 1.21.0, and every driver before 1.21.0 (the read and the access log row were never in one
+  transaction then). The custom driver's consume stored the host repository's read on its own (autocommit), then wrote
+  the access log row in a separate transaction: when that write failed (schema mismatch, constraint, lost connection,
+  lock wait timeout) the answer was an error — for a lock conflict even `409` `CONFLICT_001` ("nothing committed, retry")
+  — while the read was already spent, and the retry got `410`.
+  - The custom driver on a relational platform now gets the bundle's write unit, as the Doctrine ORM driver: the read
+    and its access log row commit together on the connection of `database.entity_manager`, so a failure rolls the read
+    back. This covers a host repository that reads through that connection (one built on the application's entity
+    manager or decorating the bundle's ORM repository); a repository on another connection still commits its read on
+    its own: a failing access log there still spends the read (`409` `CONFLICT_001` on a lock timeout or deadlock,
+    with `410` on retry; `500` otherwise), as before (`docs/CONCURRENCY.md`). Custom repositories should consume with
+    one conditional update and not flush unrelated work (documented). Extensions of the custom driver run in the same write unit.
+  - Without a write unit (a non-relational custom platform, a host `access_log.repository` with MongoDB) the read is
+    committed first: a failing access log is now logged as a warning (share reference prefix only, never the id) and
+    the ciphertext is still returned, instead of an error for a read that is gone. It is never answered `409`. New internal service `Service\CommittedReadFollowUp`.
+- **Reveal page**: a consume answer that arrives after the page was hidden (`pagehide`, back/forward cache) or the
+  controller disconnected is dropped; its ciphertext is never stored or shown (v-I1).
+- **Demo**: the platform rule no longer counts UiKit's card copy of the page header's primary action
+  (`data-nowo-ui-card-primary`, Yopass 2.4.0 UM-8) as a second primary button (`primary-buttons:2` on `/tools/yopass`).
+
+### Changed
+
+- **Dist package**: a `.gitattributes` keeps development files (demo, tests, specs, CI and tooling configuration, the
+  TypeScript sources' tests and build configuration) out of the Packagist / GitHub archive. The installed bundle keeps
+  `src/` (with the built assets), `docs/`, `examples/`, `composer.json`, README and LICENSE. The shared test vectors are no longer
+  in the archive; use them from the repository at `tests/vectors/yopass-v1.json`.
+
+[2.4.2]: https://github.com/nowo-tech/YopassBundle/releases/tag/v2.4.2
 
 ## [2.4.1] - 2026-12-18
 
@@ -1543,7 +1578,7 @@ First stable release of **Yopass Bundle**.
 - Symfony ^7.4 || ^8.0
 - Doctrine ORM ^2.15 || ^3.0 (or MongoDB ODM / custom repository)
 
-[Unreleased]: https://github.com/nowo-tech/YopassBundle/compare/v2.4.1...HEAD
+[Unreleased]: https://github.com/nowo-tech/YopassBundle/compare/v2.4.2...HEAD
 [1.3.0]: https://github.com/nowo-tech/YopassBundle/compare/v1.2.8...v1.3.0
 [1.2.8]: https://github.com/nowo-tech/YopassBundle/compare/v1.2.7...v1.2.8
 [1.2.7]: https://github.com/nowo-tech/YopassBundle/compare/v1.2.6...v1.2.7

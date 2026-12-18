@@ -53,6 +53,9 @@ final class SecretMaterialSourceScanTest extends TestCase
         'Service/ShareRetentionPurger.php',
         // Logs a failing SHARE_CONSUMED listener: share id and exception class only (no message, no ciphertext).
         'Service/ShareConsumedNotifier.php',
+        // 2.4.2: a failing access log after a committed read: a 12-character share_ref prefix and the exception class
+        // only (no id, no message, no ciphertext; the class never reads it).
+        'Service/CommittedReadFollowUp.php',
         // Warns with the number of discarded private-manager changes only (1.20.0): no share data.
         'Doctrine/YopassEntityManager.php',
         // Same for the private document manager of the MongoDB ODM opt-in (1.22.0): a count or an exception class only.

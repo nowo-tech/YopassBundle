@@ -135,6 +135,9 @@ nowo_yopass:
   - the retention purge deletes only rows older than the cutoff;
   - two concurrent revokes write and dispatch `share_revoked` once (the second waits for the first one's row lock, then
     matches nothing), and a revoke or extension racing a delete dispatches nothing (2.1.1).
+- `tests/Integration/CustomDriverConsumeUnitIntegrationTest.php` (SQLite, 2.4.2): the custom driver's consume with an
+  access log that fails (plain DBAL error, lock wait timeout): with the write unit the read is rolled back and the retry
+  gets the ciphertext; without one the ciphertext is returned and the failure logged; the same with the ORM driver.
 - `tests/Integration/OrmRevokeRaceIntegrationTest.php` (SQLite): the same races through `ShareCommandsInterface`, with
   the other worker's write injected between the load and the conditional write.
 - `tests/Unit/EventListener/YopassConflictListenerTest.php`: the mapping of every conflict kind to `CONFLICT_001` /
@@ -159,10 +162,22 @@ nowo_yopass:
     memory is not revoked again.
 
   Use the Doctrine ORM driver for strict accounting.
-- **Custom repositories** (`database.driver: custom`) get no write unit: their own storage decides atomicity. A custom
-  repository that implements `RevokingShareRepositoryInterface` (2.1.1), `ShareSummaryRepositoryInterface::removeByIds()`,
+- **Custom repositories** (`database.driver: custom`): on a **relational platform** they get the bundle's write unit
+  (2.4.2; none before): the consume runs the host repository's read and the access log row in one transaction on the
+  connection of `database.entity_manager`, so a failure or a lock conflict (`409` `CONFLICT_001`) rolls the read back.
+  This holds when the host repository reads through that same connection (a repository built on the application's
+  entity manager, or one decorating the bundle's ORM repository, does). A repository writing through **another
+  connection** commits its read on its own, as before 2.4.2: when the access log then fails, the read stays spent.
+  A transient failure (lock wait timeout, deadlock) answers `409` `CONFLICT_001` and its retry gets `410`; any other
+  failure answers `500`. No configuration switch changes this; keep the repository on that connection. On a non-relational platform there is no write unit and no bundle access log; a failing host access log
+  (`access_log.repository`) after a committed read is logged as a warning and the ciphertext is still returned (2.4.2;
+  before, the answer was an error and the read was spent). A custom repository that implements `RevokingShareRepositoryInterface` (2.1.1), `ShareSummaryRepositoryInterface::removeByIds()`,
   `MaxReadsRaisingShareRepositoryInterface` and `ExpirationExtendingShareRepositoryInterface` gets the ORM guarantees
   above; otherwise the MongoDB residuals apply.
+  A custom `consumeReadIfAvailable()` should consume with one conditional update (a DQL or DBAL `UPDATE ... WHERE
+  reads_left > 0`, checked by its affected-row count) and must not `flush()` unrelated work: a flush inside the unit
+  commits or rolls back whatever else the manager holds. After a rolled-back unit, the host's application entity
+  manager can still hold the share with its read already decremented; clear or refresh it before reusing it.
 - **Lost commit outcome:** a connection lost during the commit of a consume leaves its outcome unknown; the answer is a
   `500` (not a conflict), and the read may be spent without a reader. The reader sees `410` on retry.
 - **Two owners extending at once:** the later expiration wins whatever the commit order; the losing request answers

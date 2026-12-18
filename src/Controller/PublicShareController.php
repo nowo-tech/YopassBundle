@@ -107,8 +107,11 @@ final class PublicShareController extends AbstractController
     {
         $this->rateLimiter->consume($request, 'consume');
 
-        // 1.21.0 (REQ-RUNTIME-003): the access log row is written in the same transaction as the read, so a failure
-        // (or a lock conflict, answered 409 CONFLICT_001 by YopassConflictListener) never spends a read nobody got.
+        // REQ-RUNTIME-003: with the bundle's write unit (Doctrine ORM driver since 1.21.0, custom driver on a relational
+        // platform since 2.4.2, when the host repository reads through the same connection) the access log row is
+        // written in the read's transaction: a failure or a lock conflict (409 CONFLICT_001) rolls the read back.
+        // Without a write unit the read commits first; a failing access log is then logged and the ciphertext is still
+        // returned (ShareRetriever::consume()), never answered 409.
         // @igor-ignore - Per-call closure, run inside consume() and never stored by the retriever.
         $result = $this->shareRetriever->consume($id, function (SecureShare $share) use ($request): void {
             $this->accessLogger->logSuccessfulConsume($share, $request);

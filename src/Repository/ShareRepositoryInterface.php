@@ -18,7 +18,12 @@ interface ShareRepositoryInterface
     public function find(string $id): ?SecureShare;
 
     /**
-     * Atomically consumes one read when the share is available.
+     * Consumes one read when the share is available.
+     *
+     * The decrement must be stored before this method returns, with one conditional update (for example a DQL or DBAL
+     * `UPDATE ... WHERE reads_left > 0` whose affected-row count decides): two concurrent calls must never both consume
+     * the last read. Do not flush unrelated pending work here. Inside the bundle's write unit the update is committed
+     * or rolled back together with the access log; without one it is committed on its own.
      *
      * Returns the updated share on success, or null when not found or not consumable.
      */

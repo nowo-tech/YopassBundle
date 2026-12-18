@@ -495,7 +495,7 @@ final class ConcurrencyDatabaseTest extends TestCase
 
     private function data(int $maxReads): ShareCreateData
     {
-        $data             = new ShareCreateData();
+        $data = new ShareCreateData();
         // 2.5.0: the public consume refuses a damaged envelope; a valid envelope v1 is stored.
         $data->ciphertext = self::CIPHERTEXT;
         $data->maxReads   = $maxReads;

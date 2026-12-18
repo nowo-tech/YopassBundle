@@ -265,6 +265,24 @@ final class YopassExtensionTest extends TestCase
             NullShareAccessLogRepository::class,
             (string) $this->container->getAlias(ShareAccessLogRepositoryInterface::class),
         );
+        self::assertFalse($this->container->hasDefinition(ShareWriteUnit::class), 'no relational connection: no write unit');
+    }
+
+    public function testTheCustomDriverOnARelationalPlatformGetsTheWriteUnit(): void
+    {
+        $this->container->setDefinition('app.yopass.repository', new Definition(stdClass::class));
+
+        $this->extension->load([[
+            'user_class' => 'App\\Entity\\User',
+            'database'   => [
+                'driver'     => 'custom',
+                'platform'   => 'postgresql',
+                'repository' => 'app.yopass.repository',
+            ],
+        ]], $this->container);
+
+        self::assertTrue($this->container->hasDefinition(ShareWriteUnit::class));
+        self::assertSame(YopassEntityManager::class, (string) $this->container->getDefinition(ShareWriteUnit::class)->getArgument(0));
     }
 
     public function testLoadFailsWhenCustomDriverHasNoRepository(): void
