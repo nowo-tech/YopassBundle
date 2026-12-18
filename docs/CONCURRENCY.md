@@ -156,12 +156,17 @@ nowo_yopass:
   connection of `database.entity_manager`, so a failure or a lock conflict (`409` `CONFLICT_001`) rolls the read back.
   This holds when the host repository reads through that same connection (a repository built on the application's
   entity manager, or one decorating the bundle's ORM repository, does). A repository writing through **another
-  connection** commits its read on its own: a failing access log then answers `500` with the read spent, as before
-  2.4.2. On a non-relational platform there is no write unit and no bundle access log; a failing host access log
+  connection** commits its read on its own, as before 2.4.2: when the access log then fails, the read stays spent.
+  A transient failure (lock wait timeout, deadlock) answers `409` `CONFLICT_001` and its retry gets `410`; any other
+  failure answers `500`. No configuration switch changes this; keep the repository on that connection. On a non-relational platform there is no write unit and no bundle access log; a failing host access log
   (`access_log.repository`) after a committed read is logged as a warning and the ciphertext is still returned (2.4.2;
   before, the answer was an error and the read was spent). A custom repository that implements `RevokingShareRepositoryInterface` (2.1.1), `ShareSummaryRepositoryInterface::removeByIds()`,
   `MaxReadsRaisingShareRepositoryInterface` and `ExpirationExtendingShareRepositoryInterface` gets the ORM guarantees
   above; otherwise the MongoDB residuals apply.
+  A custom `consumeReadIfAvailable()` should consume with one conditional update (a DQL or DBAL `UPDATE ... WHERE
+  reads_left > 0`, checked by its affected-row count) and must not `flush()` unrelated work: a flush inside the unit
+  commits or rolls back whatever else the manager holds. After a rolled-back unit, the host's application entity
+  manager can still hold the share with its read already decremented; clear or refresh it before reusing it.
 - **Lost commit outcome:** a connection lost during the commit of a consume leaves its outcome unknown; the answer is a
   `500` (not a conflict), and the read may be spent without a reader. The reader sees `410` on retry.
 - **Two owners extending at once:** the later expiration wins whatever the commit order; the losing request answers
