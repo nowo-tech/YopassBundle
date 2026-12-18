@@ -11,6 +11,7 @@ use Nowo\YopassBundle\Entity\ClientIdempotencyRecord;
 use Nowo\YopassBundle\Service\ShareRetentionPurger;
 use PHPUnit\Framework\Attributes\Group;
 
+use function array_column;
 use function getenv;
 use function is_string;
 use function str_repeat;
@@ -19,7 +20,7 @@ use function strtoupper;
 /**
  * 2.5.0 on a database server (YOPASS_TEST_DATABASE_URL: MySQL, MariaDB, PostgreSQL; `make test-db-all`): the create,
  * its replay and a reused key, exact key compare (binary collation on MySQL / MariaDB), the read-back of a record and
- * the purge blanking.
+ * the purge blanking, and the list filtered by state in the query.
  */
 #[Group('database')]
 final class ClientApiDatabaseTest extends ClientApiKernelTestCase
@@ -59,5 +60,12 @@ final class ClientApiDatabaseTest extends ClientApiKernelTestCase
         self::assertSame('', $connection->fetchOne('SELECT ciphertext FROM yopass_secure_shares WHERE id = ?', [$revoked['id']]));
         $connection->executeStatement('UPDATE yopass_secure_shares SET reads_left = 0 WHERE id = ?', [self::json($first)['id']]);
         self::assertSame(1, $this->service(ShareRetentionPurger::class, ShareRetentionPurger::class)->blankUnreadable());
+
+        // ZMT-M3: the state filter runs in the query on the server too (the revoked and the consumed share are inactive).
+        $active   = self::json($this->call('GET', 'shares?state=active'));
+        $inactive = self::json($this->call('GET', 'shares?state=inactive'));
+        self::assertSame(0, $active['total']);
+        self::assertSame(2, $inactive['total']);
+        self::assertEqualsCanonicalizing([$revoked['id'], self::json($first)['id']], array_column($inactive['items'], 'id'));
     }
 }
