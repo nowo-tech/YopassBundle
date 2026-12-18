@@ -1,0 +1,9 @@
+# GitGuardian (ggshield) configuration.
+# The shared share-format test vectors and their generator hold demo-only passwords on purpose (they are the format's
+# test data, not credentials); they are published so native clients can check their implementation against the same
+# bytes.
+version: 2
+secret:
+  ignored_paths:
+    - tests/vectors/**
+    - specs/002-client-api/vectors/**

@@ -108,7 +108,8 @@
             "limit": 700000,
             "expected": "accepted",
             "boxSha256": "fbe05d5e9a422f60a9632f9680e08e3ad1b2718953cdae7cacde2ecd46a3dd39",
-            "envelopeSha256": "dd2fdce5a58a5fad10a4653999d59087e19bc943880c090b1956df2f7c00360c"
+            "envelopeSha256": "dd2fdce5a58a5fad10a4653999d59087e19bc943880c090b1956df2f7c00360c",
+            "sha256Of": "boxSha256 = SHA-256 of the base64 box STRING (ASCII), not of the decoded bytes; envelopeSha256 = SHA-256 of the envelope string"
         },
         {
             "id": "size-over-limit",
@@ -118,7 +119,8 @@
             "limit": 700000,
             "expected": "413 payload_too_large",
             "boxSha256": "29dbad2152292490027741e657e2840ff3ee6a8f33a9183fe28c713e58de65b5",
-            "envelopeSha256": "f85b19125d75611a04440a27b4e06303b3ac9ed6c7ad7e1369967f5b95a62d2b"
+            "envelopeSha256": "f85b19125d75611a04440a27b4e06303b3ac9ed6c7ad7e1369967f5b95a62d2b",
+            "sha256Of": "boxSha256 = SHA-256 of the base64 box STRING (ASCII), not of the decoded bytes; envelopeSha256 = SHA-256 of the envelope string"
         }
     ],
     "invalid": [
@@ -195,6 +197,18 @@
             "expected": "422 invalid_payload"
         },
         {
+            "id": "version-float",
+            "reason": "v is the number 1.0, not the integer literal 1",
+            "payload": "{\"v\":1.0,\"mode\":\"key\",\"box\":\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXYbgSu5SwrNKx9GpZ6esONjE1PhBUNZkQ5C0UGRyrdtO6Uj4gT3l9q4unUK+araM8u0YadM7Vp3AtKW4AEYEuTvDYRk/a\"}",
+            "expected": "422 invalid_payload"
+        },
+        {
+            "id": "version-true",
+            "reason": "v is the boolean true",
+            "payload": "{\"v\":true,\"mode\":\"key\",\"box\":\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXYbgSu5SwrNKx9GpZ6esONjE1PhBUNZkQ5C0UGRyrdtO6Uj4gT3l9q4unUK+araM8u0YadM7Vp3AtKW4AEYEuTvDYRk/a\"}",
+            "expected": "422 invalid_payload"
+        },
+        {
             "id": "unknown-mode",
             "reason": "mode is not key or password",
             "payload": "{\"v\":1,\"mode\":\"auto\",\"box\":\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXYbgSu5SwrNKx9GpZ6esONjE1PhBUNZkQ5C0UGRyrdtO6Uj4gT3l9q4unUK+araM8u0YadM7Vp3AtKW4AEYEuTvDYRk/a\"}",
@@ -223,6 +237,15 @@
             "reason": "JSON array",
             "payload": "[1,\"key\",\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXYbgSu5SwrNKx9GpZ6esONjE1PhBUNZkQ5C0UGRyrdtO6Uj4gT3l9q4unUK+araM8u0YadM7Vp3AtKW4AEYEuTvDYRk/a\"]",
             "expected": "422 invalid_payload"
+        }
+    ],
+    "acceptedEdge": [
+        {
+            "id": "min-box-41",
+            "reason": "box decodes to exactly 41 bytes (nonce 24 + mac 16 + 1 plaintext byte \"x\"), the minimum accepted",
+            "payload": "{\"v\":1,\"mode\":\"key\",\"box\":\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZX26RwtwP6EImDfwMXedYMTjI=\"}",
+            "boxHex": "404142434445464748494a4b4c4d4e4f5051525354555657dba470b703fa1089837f031779d60c4e32",
+            "expected": "accepted (201); reveal fails: the plaintext is not {\"kind\":\"text\",...}"
         }
     ]
 }

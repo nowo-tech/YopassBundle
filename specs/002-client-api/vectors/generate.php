@@ -88,6 +88,7 @@ foreach (['size-at-limit' => $n, 'size-over-limit' => $n + 1] as $id => $len) {
         'textLength' => $len, 'envelopeLength' => strlen($e), 'limit' => $limit,
         'expected' => $id === 'size-at-limit' ? 'accepted' : '413 payload_too_large',
         'boxSha256' => hash('sha256', $box), 'envelopeSha256' => hash('sha256', $e),
+        'sha256Of' => 'boxSha256 = SHA-256 of the base64 box STRING (ASCII), not of the decoded bytes; envelopeSha256 = SHA-256 of the envelope string',
     ];
 }
 
@@ -107,6 +108,8 @@ $neg      = [
     ['password-without-salt', 'password mode without salt', json_encode(['v' => 1, 'mode' => 'password', 'box' => $good], JSON_UNESCAPED_SLASHES)],
     ['version-2', 'v is not 1', json_encode(['v' => 2, 'mode' => 'key', 'box' => $good], JSON_UNESCAPED_SLASHES)],
     ['version-string', 'v is the string "1"', json_encode(['v' => '1', 'mode' => 'key', 'box' => $good], JSON_UNESCAPED_SLASHES)],
+    ['version-float', 'v is the number 1.0, not the integer literal 1', '{"v":1.0,"mode":"key","box":"' . $good . '"}'],
+    ['version-true', 'v is the boolean true', '{"v":true,"mode":"key","box":"' . $good . '"}'],
     ['unknown-mode', 'mode is not key or password', json_encode(['v' => 1, 'mode' => 'auto', 'box' => $good], JSON_UNESCAPED_SLASHES)],
     ['extra-member', 'a member besides v, mode, salt, box', json_encode(['v' => 1, 'mode' => 'key', 'box' => $good, 'key' => 'x'], JSON_UNESCAPED_SLASHES)],
     ['duplicate-member', 'box given twice', '{"v":1,"mode":"key","box":"' . $good . '","box":"' . $good . '"}'],
@@ -116,5 +119,13 @@ $neg      = [
 foreach ($neg as [$id, $reason, $payload]) {
     $out['invalid'][] = ['id' => $id, 'reason' => $reason, 'payload' => $payload, 'expected' => '422 invalid_payload'];
 }
+
+// Edge cases the envelope check ACCEPTS (they are not revealable text payloads; they test the validator's bounds).
+$out['acceptedEdge'][] = [
+    'id' => 'min-box-41', 'reason' => 'box decodes to exactly 41 bytes (nonce 24 + mac 16 + 1 plaintext byte "x"), the minimum accepted',
+    'payload' => env('key', b64(seq(0x40, 24) . sodium_crypto_secretbox('x', seq(0x40, 24), seq(0x00, 32)))),
+    'boxHex' => bin2hex(seq(0x40, 24) . sodium_crypto_secretbox('x', seq(0x40, 24), seq(0x00, 32))),
+    'expected' => 'accepted (201); reveal fails: the plaintext is not {"kind":"text",...}',
+];
 
 echo json_encode($out, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), "\n";

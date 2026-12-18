@@ -34,9 +34,9 @@ owner's decisions (Q-YC-1 … Q-YC-17 as recommended, 2026-12-18).
 
 ### New: `src/ClientApi/`
 
-- `YopassClientApiRouteLoader` — routing type `nowo_yopass_client_api`; registers the seven allowlisted routes under
+- `YopassClientApiRouteLoader` — routing type `nowo_yopass_client_api`; registers the eight allowlisted routes under
   `<prefix>/yopass/v1`, nothing while off.
-- `YopassClientApiGuard` — the check chain of FR-YC-049 (IP budget, Bearer, resolver, token budget, scope, context,
+- `YopassClientApiGuard` — the check chain of FR-YC-092 (IP budget, Bearer, resolver, token budget, scope, context,
   policy feature, write / create budgets), stores `YopassClientCall` in the request attribute, dispatches
   `YopassClientApiDeniedEvent`, `notFound()` helper that audits and throws.
 - `YopassClientApiController` — `options`, `list`, `create`, `show`, `extend`, `revoke`, `delete`; builds `ShareRow`s.
@@ -73,7 +73,7 @@ owner's decisions (Q-YC-1 … Q-YC-17 as recommended, 2026-12-18).
 - `ShareCreator`, `ShareExtender`, `ShareRevoker`, `ShareDeleter`, `ShareCommands` (internal): optional
   `?ShareClientOrigin` parameter threaded to the events. The public `ShareCommandsInterface` keeps its signatures
   (an origin-aware method can come in 3.0).
-- `ConfigurableYopassAccessChecker`: decide on `UserRef::$roles` when the security token holds no user (Q-YC-9 A).
+- `ConfigurableYopassAccessChecker`: decide on `UserRef::$roles` when the security token holds no user (Q-YC-7 A).
 - `YopassConflictListener`: the API controller in the JSON set, answering the API error envelope.
 - `PublicShareController::show()` / `consume()`: refuse a stored ciphertext that is neither a valid v1 envelope nor a
   legacy box, without spending a read (Q-YC-17 A).
@@ -136,7 +136,7 @@ demo/symfony8/…                  # test resolver + token for the demo, Playwri
   principal / context / request id patterns; member-name scrub list (FR-YC-030).
 - **Functional (test kernel, ORM + MongoDB)**: every row of SC-001; happy paths; 409 mapping with a forced lock
   conflict (`CONFLICT_001` on extend / revoke / delete / create-before-insert, `CONFLICT_002` after a committed purge).
-- **Round trip (PHPUnit)**: SC-002 over the four vectors.
+- **Round trip (PHPUnit)**: SC-002 over the five vectors.
 - **Round trip (Playwright)**: SC-003 — Node encrypts with the bundle's `libsodium-wrappers-sumo`, creates through the
   API with a demo token, Chromium opens `url#decrypt_key=…` and reveals; password mode types the password; a second
   open shows consumed; demo logs grepped for the key and plaintext.

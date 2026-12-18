@@ -5,9 +5,12 @@
 `yopass-create-controller.ts`, `share-reveal-controller.ts`, `yopass-share-url.ts`,
 `src/Controller/PublicShareController.php`, `src/Security/ShareEncryptionService.php`
 **Test vectors (release gate)**: [`tests/vectors/yopass-v1.json`](../../tests/vectors/yopass-v1.json), SHA-256
-`0714edfdbfb3c09d20f48ff4c43230340abab101d230934905a899b6019641d4` at this commit — generated with php-sodium (PHP
+`d2825fd062dc14e52b886b43b1217c78143990682645064376bdee1b90ea2de9` at this commit — generated with php-sodium (PHP
 8.4, libsodium 1.0.22) by [`vectors/generate.php`](vectors/generate.php) and checked byte for byte with the bundle's
-own JS library by [`vectors/check.mjs`](vectors/check.mjs): 7 / 7 identical.
+own JS library by [`vectors/check.mjs`](vectors/check.mjs): 7 / 7 identical. **Verified independently with RustCrypto**
+(`crypto_secretbox` 0.1.1, `argon2` 0.5.3 with `Params::new(65536, 2, 1, Some(32))`, `Algorithm::Argon2id`,
+`Version::V0x13`), in both directions: 5 / 5 good vectors and 2 / 2 size vectors match, every invalid payload is
+refused, and 6 / 6 Rust-sealed envelopes open with the bundle's JS (desktop client check, 2026-12-18).
 
 A client that follows this document (in any language: the reference client is written in Rust) produces shares that
 the bundle's reveal page opens exactly as if the web page had created them. The server never receives the key, the
@@ -36,8 +39,9 @@ The **envelope string** is what the API's `payload` field carries and what the b
 
 Without libsodium: XSalsa20-Poly1305 as NaCl `secretbox` (the 16-byte Poly1305 tag first, then the XSalsa20 stream
 XOR); Argon2id version 0x13, *t* = 2 passes, *m* = 65 536 KiB, *p* = 1 lane, tag length 32, no secret key, no
-associated data. In Rust: `crypto_secretbox` (RustCrypto, `XSalsa20Poly1305`) and `argon2`
-(`Algorithm::Argon2id, Version::V0x13, Params::new(65536, 2, 1, Some(32))`) are expected to reproduce the vectors (not run while writing this spec; the client's own test against `tests/vectors/yopass-v1.json` is the proof).
+associated data. In Rust: verified with RustCrypto `crypto_secretbox` 0.1.1 (`XSalsa20Poly1305`) and `argon2` 0.5.3
+(`Algorithm::Argon2id, Version::V0x13, Params::new(65536, 2, 1, Some(32))`): every vector of
+`tests/vectors/yopass-v1.json` reproduces byte for byte, and Rust-sealed envelopes open with the bundle's JS.
 
 **Pinned for v1**: any change of primitive, parameter, layout or encoding is a new envelope version (`"v":2`); the
 bundle keeps reading v1.
@@ -91,7 +95,7 @@ SODIUM_BASE64_VARIANT_ORIGINAL)` and re-encodes to check the canonical form; PHP
 {"v":1,"mode":"password","salt":"<salt>","box":"<box>"}
 ```
 
-- Exactly these members: `v` (the JSON number 1), `mode` (`"key"` or `"password"`), `salt` (password mode only,
+- Exactly these members: `v` (the JSON **integer literal** `1`: `1.0`, `1e0`, `true` and `"1"` are refused), `mode` (`"key"` or `"password"`), `salt` (password mode only,
   required there, forbidden in key mode), `box`. No other member, no duplicate member, a JSON object at top level.
 - The web writes them in the order shown with `JSON.stringify` (no white space, `/` unescaped). The API accepts any
   valid JSON with that structure and **stores its own canonical re-encoding** in the order shown, so stored bytes are
@@ -168,10 +172,27 @@ key-ascii's key and nonce, envelope 699 997 bytes ≤ 700 000 (accepted); `size-
 envelope 700 001 bytes (`413 payload_too_large`). Both exceed the default `max_secret_chars` (524 288): they test the
 server's byte limit, not the client's character limit.
 
+**`max_secret_chars` does not bound the envelope.** It counts characters (UTF-16 code units on the web), not bytes:
+524 288 characters of 4-byte UTF-8 (or JSON-escaped control characters, 6 bytes each) give an envelope of roughly
+2.8 MB or more. The **only** size limit is `max_payload_bytes` (= `max_ciphertext_bytes`) on the canonical envelope,
+checked by the server (`413 payload_too_large`). A client MUST compute its envelope and compare its byte length with
+`/options` `max_payload_bytes` before it sends it, and treat `max_secret_chars` as an input hint only.
+
 **Negative cases** (`invalid`, each a full `payload` string, all `422 invalid_payload`): `too-short` (39 bytes),
 `exactly-mac` (40 bytes, empty plaintext), `urlsafe-variant`, `no-padding`, `whitespace`, `not-base64`,
 `non-canonical-bits`, `salt-short` (15 bytes), `salt-in-key-mode`, `password-without-salt`, `version-2`,
-`version-string` (`"v":"1"`), `unknown-mode`, `extra-member`, `duplicate-member`, `legacy-raw-box`, `not-an-object`.
+`version-string` (`"v":"1"`), `version-float` (`"v":1.0`), `version-true` (`"v":true`), `unknown-mode`, `extra-member`, `duplicate-member`, `legacy-raw-box`, `not-an-object` (19 cases).
+
+**Accepted edge case** (`acceptedEdge`): `min-box-41` — a key-mode envelope whose `box` decodes to exactly 41 bytes
+(nonce 24 + MAC 16 + one plaintext byte), the smallest box the server accepts (`201`). It is not a revealable text
+payload (the plaintext is the single byte `x`); it tests the validator's lower bound.
+
+**Hashes in the file**: `boxSha256` (size vectors) is the SHA-256 of the base64 `box` **string** (its ASCII bytes),
+not of the decoded box bytes; `envelopeSha256` is the SHA-256 of the envelope string. Both are lower-case hex.
+
+**Immutability**: from the 2.5.0 tag the file is frozen; its SHA-256 is published in `docs/PAYLOAD.md` and clients may
+pin it. Any change to the share format is envelope `"v":2` with a new file (`tests/vectors/yopass-v2.json`); v1 stays
+readable and its file stays unchanged.
 
 ### Reproducing
 
