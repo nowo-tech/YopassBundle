@@ -208,7 +208,7 @@ change is required; the client API stays off until you set `nowo_yopass.client_a
 - **List listeners**: `ShareListQueryEvent` gains `getState()` / `getStateInstant()` (the client API's
   `?state=active|inactive`). An `overrideList()` listener should honour them (see CONFIGURATION). A custom repository
   can implement `StateFilteringShareRepositoryInterface` so the filtered list pages in its query; without it the list is
-  scanned in pages, at most 1000 shares.
+  scanned in pages, at most 1000 shares (200 since 2.5.1).
 - **Before turning the client API on** (see [SECURITY.md](SECURITY.md#client-api-250)): a `security: false` firewall for
   `<prefix>/yopass/v1`; `trusted_hosts` and `trusted_proxies`; no request-body logging on that path; a shared
   `cache.app` pool on multi-node deployments, since the budgets live there.

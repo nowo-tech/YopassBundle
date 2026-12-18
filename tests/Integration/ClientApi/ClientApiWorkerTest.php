@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Nowo\YopassBundle\Tests\Integration\ClientApi;
 
 use Nowo\YopassBundle\Tests\Stub\TestUser;
+use Nowo\YopassBundle\Tests\Support\Ddd\SecurityUserDto;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\HttpKernel;
@@ -123,6 +124,23 @@ final class ClientApiWorkerTest extends ClientApiKernelTestCase
         self::assertTrue($options['can_create'], 'ann is fully granted; the stale token holds only ROLE_USER.');
         $create = $this->send('POST', 'shares', 'test-token-ann', 'acme', ['payload' => self::envelope()], ['HTTP_IDEMPOTENCY_KEY' => self::key()]);
         self::assertSame(201, $create->getStatusCode(), (string) $create->getContent());
+    }
+
+    /**
+     * 2.5.1 (ZMT-v-L1): a stale token of another user class whose id equals the API principal's (an admin entity
+     * `carol` in another table) never lends its roles: carol stays without the create role.
+     */
+    public function testAStaleTokenOfAnotherUserClassSharingTheIdNeverDecides(): void
+    {
+        $this->boot();
+        $this->http = $this->service('http_kernel', HttpKernel::class);
+        $roles      = ['ROLE_YOPASS', 'ROLE_YOPASS_CREATE', 'ROLE_YOPASS_REVOKE'];
+        $this->service('security.token_storage', TokenStorageInterface::class)
+            ->setToken(new UsernamePasswordToken(new SecurityUserDto('carol', 'admin-carol', $roles), 'main', $roles));
+
+        self::assertFalse($this->decode($this->send('GET', 'options', 'test-token-nocreate', 'acme'))['can_create']);
+        $create = $this->send('POST', 'shares', 'test-token-nocreate', 'acme', ['payload' => self::envelope()], ['HTTP_IDEMPOTENCY_KEY' => self::key()]);
+        self::assertSame(403, $create->getStatusCode(), (string) $create->getContent());
     }
 
     /**

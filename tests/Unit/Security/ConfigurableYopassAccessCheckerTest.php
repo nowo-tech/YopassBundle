@@ -7,6 +7,7 @@ namespace Nowo\YopassBundle\Tests\Unit\Security;
 use Nowo\YopassBundle\Security\ConfigurableYopassAccessChecker;
 use Nowo\YopassBundle\Security\UserRef;
 use Nowo\YopassBundle\Tests\Stub\TestUser;
+use Nowo\YopassBundle\Tests\Support\Ddd\SecurityUserDto;
 use PHPUnit\Framework\TestCase;
 use Symfony\Bundle\SecurityBundle\Security;
 
@@ -125,6 +126,22 @@ final class ConfigurableYopassAccessCheckerTest extends TestCase
         self::assertTrue($checker->canCreate(new UserRef('ann', 'ann@example.com', [])), 'Same user: the token (hierarchy) decides.');
         self::assertFalse($checker->canCreate(new UserRef('ann', 'ann', [], true)), 'An identifier standing in for the id is another reading.');
         self::assertFalse($checker->canCreate(new UserRef('bob', 'bob@example.com', [])));
+    }
+
+    /**
+     * 2.5.1 (ZMT-v-L1): a stale token of another user class that shares the id (Admin#5 against principal 5) never
+     * decides: the identifiers differ, or the reference has none, so the reference's own roles decide.
+     */
+    public function testATokenOfAnotherUserClassWithTheSameIdNeverDecides(): void
+    {
+        $security = $this->createMock(Security::class);
+        $security->method('getUser')->willReturn(new SecurityUserDto('5', 'admin@example.com', ['ROLE_YOPASS_CREATE']));
+        $security->method('isGranted')->willReturn(true);
+        $checker = new ConfigurableYopassAccessChecker($security, [], ['ROLE_YOPASS'], ['ROLE_YOPASS_CREATE'], ['ROLE_YOPASS'], ['ROLE_YOPASS_REVOKE']);
+
+        self::assertFalse($checker->canCreate(new UserRef('5', 'member@example.com', ['ROLE_YOPASS'])), 'Same id, another identifier.');
+        self::assertFalse($checker->canCreate(new UserRef('5', '', ['ROLE_YOPASS'])), 'No identifier on the reference: its roles decide.');
+        self::assertTrue($checker->canCreate(new UserRef('5', 'admin@example.com', [])), 'The token\'s own user still uses the token.');
     }
 
     /**

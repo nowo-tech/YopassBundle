@@ -282,6 +282,26 @@ class SecureShare
     }
 
     /**
+     * 2.5.1 (ZMT-v-L2): takes the stored state of the same share after a conditional write the repository made (the
+     * MongoDB repository's raise / extension), as the ORM's refresh does, so a later save never writes stale values.
+     *
+     * @internal
+     */
+    public function refreshFrom(self $stored): void
+    {
+        // @igor-ignore - Doctrine entity field; instance-scoped, not a shared service.
+        $this->ciphertext = $stored->ciphertext;
+        // @igor-ignore - Doctrine entity field; instance-scoped, not a shared service.
+        $this->expiresAt = $stored->expiresAt;
+        // @igor-ignore - Doctrine entity field; instance-scoped, not a shared service.
+        $this->maxReads = $stored->maxReads;
+        // @igor-ignore - Doctrine entity field; instance-scoped, not a shared service.
+        $this->readsLeft = $stored->readsLeft;
+        // @igor-ignore - Doctrine entity field; instance-scoped, not a shared service.
+        $this->revokedAt = $stored->revokedAt;
+    }
+
+    /**
      * Returns the creator id (`getId()` as a string; a Doctrine reference answers without a query). Since 1.16; the
      * stored id itself with the id mapping (1.18.0).
      */

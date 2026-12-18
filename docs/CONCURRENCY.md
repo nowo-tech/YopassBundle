@@ -103,6 +103,13 @@ nowo_yopass:
   creates with one key commit one share; the other blocks on the unique key and replays the first's `201`, or answers
   `409 conflict` (`CONFLICT_001`, `Retry-After`) while the first is still open. A failed write rolls the claim back. On
   MongoDB the claim is a pending record completed after the insert (and released on failure).
+- **Never a second share, except a create slower than 60 s on MongoDB or the custom driver** (2.5.1 documents it,
+  ZMT-v-I2). There the pending claim is a lease of `YopassClientIdempotency::PENDING_LEASE_SECONDS` (60 s), so a
+  claim whose request died never blocks its key for 24 h. The trade-off: a create still running after 60 s (a slow
+  insert, a lock wait) loses its claim to a retry with the same key, which creates a second share; the first request
+  still answers `201` for its own share, and its `complete()` (keyed by its share id) changes nothing. A request that
+  inserted but failed `complete()` likewise leaves a share whose key was discarded. Both cases leave an extra share
+  nobody can read (its key is gone), never a leak. The ORM claim is transactional and has no such case.
 - **Extend, revoke, delete**: the existing conditional writes; a share removed between the checks and the write is the
   same `404`. Storage conflicts answer the API's JSON envelope through `YopassConflictListener`.
 - **Last read and revoke** blank the ciphertext with a second conditional write right after the one that made the share
@@ -146,18 +153,18 @@ nowo_yopass:
 
 ## Residual risks
 
-- **MongoDB:** the consume is atomic (`findAndModify`), and `readsLeft` is mapped with `strategy: increment`, so a raise
-  is written as `$inc` and commutes with a concurrent consume: an extension never gives back a consumed read. The
-  remaining residuals are the unguarded writes of the other fields (last write wins), and there is no access log or
-  write unit:
-  - Two concurrent raises of `maxReads` from the same loaded state (a double submit, or two owners at once) both apply
-    their delta, because `maxReads` is a plain `$set` with no condition on the previous value. Two "1 to 3" raises give
-    `readsLeft` +4, i.e. two reads above the configured maximum. Only the owner or a manager can trigger it.
-  - Two concurrent expiration extensions: the last write wins, so one of them can move the expiration back.
+- **MongoDB:** the consume is atomic (`findAndModify`), and since 2.5.1 (ZMT-v-L2) the extension is too: the
+  repository implements `MaxReadsRaisingShareRepositoryInterface` and `ExpirationExtendingShareRepositoryInterface`
+  with one conditional `updateOne` each (not revoked, `ciphertext` not empty, and the loaded `maxReads` / an earlier
+  `expiresAt`). A last read that blanks the share between the extender's load and its write makes the write match
+  nothing, so the share is refused as `share_unreadable` instead of coming back active without a ciphertext; two
+  concurrent raises from the same state apply once, and an expiration is never moved back. Before 2.5.1 those writes
+  were unguarded (last write wins). The remaining residuals are the revoke and delete writes, and there is no access
+  log or write unit:
 
   - Revoke and delete (2.1.1 documents it): the MongoDB repository revokes the loaded share and saves it, and deletes
     the loaded document. Two revokes (or two deletes) of one share that both loaded it before either wrote both return
-    true and both dispatch the event; a revoke or extension of a share deleted after it was loaded updates nothing
+    true and both dispatch the event; a revoke of a share deleted after it was loaded updates nothing
     (the document is matched by id, never re-inserted) but still dispatches its event. A share already revoked in
     memory is not revoked again.
 

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Nowo\YopassBundle\Service;
 
 use DateTimeImmutable;
+use Doctrine\Persistence\ManagerRegistry;
+use Doctrine\Persistence\ObjectManager;
 use LogicException;
 use Nowo\YopassBundle\Creator\CreatorId;
 use Nowo\YopassBundle\Creator\CreatorReferenceResolverInterface;
@@ -16,34 +18,47 @@ use Nowo\YopassBundle\Repository\ShareRepositoryInterface;
 use Nowo\YopassBundle\Repository\StateFilteringShareRepositoryInterface;
 use Nowo\YopassBundle\Share\ShareView;
 use Nowo\YopassBundle\Support\CreatorSubjectGuard;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\Security\Core\User\UserInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 use function count;
+use function in_array;
 
 /**
  * Loads shares for the manage list, dispatching events so applications can customize queries and filtering.
  */
-final readonly class ShareLister
+final class ShareLister
 {
     /**
      * 2.5.0 (ZMT-M3): most shares a state-filtered list scans on a repository without
-     * {@see StateFilteringShareRepositoryInterface} (newest first); the answer then covers those shares only.
+     * {@see StateFilteringShareRepositoryInterface} (newest first); the answer then covers those shares only. 1000 in
+     * 2.5.0, 200 since 2.5.1 (ZMT-v-L3).
      */
-    public const STATE_SCAN_CAP = 1000;
+    public const STATE_SCAN_CAP = 200;
 
     /** 2.5.0: shares loaded per step of that scan. */
     private const STATE_SCAN_CHUNK = 50;
 
+    /** 2.5.1: whether the scan notice was logged by this worker. */
+    private bool $scanNoticed = false;
+
     /**
      * Creates the lister with the repository, the event dispatcher and the configured creator class
      * ({@code nowo_yopass.user_class}, accepted as a list subject besides the viewer).
+     *
+     * @param LoggerInterface|null $logger 2.5.1: one notice per worker when a repository without
+     *                                     {@see StateFilteringShareRepositoryInterface} is scanned (never share content)
+     * @param ManagerRegistry|null $doctrine 2.5.1: detaches the scanned shares not returned when a host entity manager
+     *                                       holds them
      */
     public function __construct(
-        private ShareRepositoryInterface $shareRepository,
-        private EventDispatcherInterface $eventDispatcher,
-        private ?string $creatorClass = null,
-        private ?CreatorReferenceResolverInterface $creators = null,
+        private readonly ShareRepositoryInterface $shareRepository,
+        private readonly EventDispatcherInterface $eventDispatcher,
+        private readonly ?string $creatorClass = null,
+        private readonly ?CreatorReferenceResolverInterface $creators = null,
+        private readonly ?LoggerInterface $logger = null,
+        private readonly ?ManagerRegistry $doctrine = null,
     ) {
     }
 
@@ -129,18 +144,21 @@ final readonly class ShareLister
             return [$limit > 0 ? $this->shareRepository->findByCreatorInStatePaginated($creator, $active, $now, $limit, $event->getOffset()) : [], $total];
         }
 
+        $this->noticeScan();
         $page    = [];
         $matches = 0;
         for ($scanned = 0; $scanned < self::STATE_SCAN_CAP; $scanned += self::STATE_SCAN_CHUNK) {
             $chunk = $this->shareRepository->findByCreatorPaginated($creator, self::STATE_SCAN_CHUNK, $scanned);
             foreach ($chunk as $share) {
-                if ((ShareView::fromShare($share, $now)->state === ShareView::STATE_ACTIVE) !== $active) {
-                    continue;
+                if ((ShareView::fromShare($share, $now)->state === ShareView::STATE_ACTIVE) === $active) {
+                    if ($matches >= $event->getOffset() && ($pageSize === 0 || count($page) < $pageSize)) {
+                        $page[] = $share;
+                    }
+                    ++$matches;
                 }
-                if ($matches >= $event->getOffset() && ($pageSize === 0 || count($page) < $pageSize)) {
-                    $page[] = $share;
+                if (!in_array($share, $page, true)) {
+                    $this->detach($share);
                 }
-                ++$matches;
             }
             if (count($chunk) < self::STATE_SCAN_CHUNK) {
                 break;
@@ -148,6 +166,34 @@ final readonly class ShareLister
         }
 
         return [$page, $matches];
+    }
+
+    /**
+     * 2.5.1 (ZMT-v-L3): the scan is a fallback; a notice (once per worker) recommends the repository interface.
+     */
+    private function noticeScan(): void
+    {
+        if ($this->scanNoticed) {
+            return;
+        }
+        // @igor-ignore - A once-per-worker log flag; it never holds request or share data.
+        $this->scanNoticed = true;
+        $this->logger?->notice('Yopass: the share repository {repository} does not implement StateFilteringShareRepositoryInterface, so a list by state scans at most {cap} shares in memory. Implement the interface to filter in the query (see docs/CONFIGURATION.md).', [
+            'repository' => $this->shareRepository::class,
+            'cap'        => self::STATE_SCAN_CAP,
+        ]);
+    }
+
+    /**
+     * 2.5.1 (ZMT-v-L3): a scanned share that is not returned leaves the host entity manager's identity map, so the
+     * scan never keeps every loaded ciphertext in memory.
+     */
+    private function detach(SecureShare $share): void
+    {
+        $manager = $this->doctrine?->getManagerForClass($share::class);
+        if ($manager instanceof ObjectManager && $manager->contains($share)) {
+            $manager->detach($share);
+        }
     }
 
     /**

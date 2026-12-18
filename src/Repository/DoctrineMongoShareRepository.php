@@ -6,6 +6,7 @@ namespace Nowo\YopassBundle\Repository;
 
 use DateTimeImmutable;
 use Doctrine\ODM\MongoDB\DocumentManager;
+use Doctrine\ODM\MongoDB\MongoDBException;
 use Doctrine\ODM\MongoDB\Query\Builder;
 use Doctrine\Persistence\ManagerRegistry;
 use MongoDB\BSON\ObjectId;
@@ -27,7 +28,7 @@ use function preg_match;
 /**
  * Doctrine MongoDB ODM implementation for MongoDB deployments.
  */
-final readonly class DoctrineMongoShareRepository implements ShareRepositoryInterface, CreatorIdShareRepositoryInterface, CiphertextBlankingShareRepositoryInterface, StateFilteringShareRepositoryInterface
+final readonly class DoctrineMongoShareRepository implements ShareRepositoryInterface, CreatorIdShareRepositoryInterface, CiphertextBlankingShareRepositoryInterface, StateFilteringShareRepositoryInterface, MaxReadsRaisingShareRepositoryInterface, ExpirationExtendingShareRepositoryInterface
 {
     use ResolvesDocumentManagerTrait;
 
@@ -69,7 +70,14 @@ final readonly class DoctrineMongoShareRepository implements ShareRepositoryInte
             return null;
         }
 
-        $dm->refresh($document);
+        try {
+            $dm->refresh($document);
+        } catch (MongoDBException) { // @phpstan-ignore catch.neverThrown (DocumentPersister::refresh() throws it, undeclared)
+            // 2.5.1: a managed document deleted by another worker meanwhile (a refused extension looks it up again).
+            $dm->detach($document);
+
+            return null;
+        }
 
         return $this->toEntity($document);
     }
@@ -110,6 +118,38 @@ final readonly class DoctrineMongoShareRepository implements ShareRepositoryInte
         }
 
         return $share;
+    }
+
+    /**
+     * 2.5.1 (ZMT-v-L2): one conditional update (`readsLeft + delta`, new `maxReads`) where the share is not revoked, not
+     * blanked (a last read meanwhile) and still has its max reads; the share then takes the stored state.
+     */
+    public function raiseMaxReads(SecureShare $share, int $maxReads): bool
+    {
+        $oldMaxReads = $share->getMaxReads();
+        if ($maxReads <= $oldMaxReads) {
+            return false;
+        }
+
+        return $this->applied(
+            $this->writable($share)
+                ->field('maxReads')->equals($oldMaxReads)
+                ->field('readsLeft')->inc($maxReads - $oldMaxReads)
+                ->field('maxReads')->set($maxReads),
+            $share,
+        );
+    }
+
+    /**
+     * 2.5.1 (ZMT-v-L2): one conditional update of the expiration where the share is not revoked, not blanked and its
+     * stored expiration is earlier; the share then takes the stored state.
+     */
+    public function extendExpiration(SecureShare $share, DateTimeImmutable $expiresAt): bool
+    {
+        return $this->applied(
+            $this->writable($share)->field('expiresAt')->lt($expiresAt)->field('expiresAt')->set($expiresAt),
+            $share,
+        );
     }
 
     /**
@@ -412,6 +452,38 @@ final readonly class DoctrineMongoShareRepository implements ShareRepositoryInte
         $builder->addOr($builder->expr()->field('readsLeft')->lte(0));
 
         return $builder;
+    }
+
+    /**
+     * 2.5.1: an update of this share that matches only while it is not revoked and still holds a ciphertext.
+     */
+    private function writable(SecureShare $share): Builder
+    {
+        return $this->dm()->createQueryBuilder(SecureShareDocument::class)
+            ->updateOne()
+            ->field('_id')->equals($share->getId())
+            ->field('revokedAt')->equals(null)
+            ->field('ciphertext')->notEqual('');
+    }
+
+    /**
+     * 2.5.1: runs a conditional update; when it matched, the managed document is reloaded and the share takes the
+     * stored state (so the extender's save writes nothing stale).
+     */
+    private function applied(Builder $builder, SecureShare $share): bool
+    {
+        $result = $builder->getQuery()->execute();
+        if (!$result instanceof UpdateResult || $result->getModifiedCount() === 0) {
+            return false;
+        }
+
+        $document = $this->dm()->find(SecureShareDocument::class, $share->getId());
+        if ($document instanceof SecureShareDocument) {
+            $this->dm()->refresh($document);
+            $share->refreshFrom($document->toShare());
+        }
+
+        return true;
     }
 
     /**
