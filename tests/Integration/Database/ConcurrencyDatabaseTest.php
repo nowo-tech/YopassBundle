@@ -246,7 +246,8 @@ final class ConcurrencyDatabaseTest extends TestCase
 
     public function testAnExtensionBlockedByARevealAnswersConflict001AndChangesNothing(): void
     {
-        $id    = $this->share(1)->getId();
+        // Two reads: after A's read the share is still readable (2.5.0, ZMT-M2: a consumed share is never extended).
+        $id    = $this->share(2)->getId();
         $share = $this->b['shares']->find($id);
         self::assertInstanceOf(SecureShare::class, $share);
 
@@ -261,7 +262,7 @@ final class ConcurrencyDatabaseTest extends TestCase
         self::assertInstanceOf(TransientStorageFailure::class, $failure);
         $connectionA->commit();
 
-        self::assertSame([1, 0], $this->reads($id), 'A\'s read is stored, B\'s raise is not');
+        self::assertSame([2, 1], $this->reads($id), 'A\'s read is stored, B\'s raise is not');
         $request = Request::create('/tools/yopass/' . $id . '/extend', 'POST');
         $request->attributes->set('_controller', ShareManageController::class . '::extend');
         $event = new ExceptionEvent($this->createStub(HttpKernelInterface::class), $request, HttpKernelInterface::MAIN_REQUEST, $failure);
@@ -273,6 +274,20 @@ final class ConcurrencyDatabaseTest extends TestCase
         self::assertInstanceOf(SecureShare::class, $retry);
         $this->b['extender']->extend($retry, null, 3);
         self::assertSame([3, 2], $this->reads($id));
+
+        // ZMT-M2: once its last read blanked it, the share is refused as unreadable and keeps its numbers.
+        $consumed = $this->share(1)->getId();
+        $this->a['shares']->consumeReadIfAvailable($consumed);
+        $stale = $this->b['shares']->find($consumed);
+        self::assertInstanceOf(SecureShare::class, $stale);
+        $refused = $this->failure(function () use ($stale): array {
+            $this->b['extender']->extend($stale, null, 3);
+
+            return [];
+        });
+        self::assertInstanceOf(ShareExtendException::class, $refused);
+        self::assertSame('unreadable', $refused->errorCode);
+        self::assertSame([1, 0], $this->reads($consumed));
     }
 
     /**

@@ -189,7 +189,7 @@ value is kept; a registered `nowo-tech/correlation-contract` provider wins), `Ca
 | 403 | `insufficient_scope`, `context_forbidden`, `module_forbidden`, `feature_forbidden` |
 | 404 | `not_found` |
 | 405 | `method_not_allowed` (`Allow`) |
-| 409 | `conflict` (`CONFLICT_001`, `Retry-After`), `conflict_committed` (`CONFLICT_002`), `share_revoked`, `not_extended` |
+| 409 | `conflict` (`CONFLICT_001`, `Retry-After`), `conflict_committed` (`CONFLICT_002`), `share_revoked`, `share_unreadable` (extend of a share whose ciphertext was blanked: consumed or purged after expiry), `not_extended` |
 | 413 | `payload_too_large` |
 | 415 | `unsupported_media_type` |
 | 422 | `forbidden_field`, `invalid_payload`, `invalid_field`, `idempotency_key_reused` |

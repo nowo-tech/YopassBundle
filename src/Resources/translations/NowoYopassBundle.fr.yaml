@@ -105,6 +105,7 @@ yopass:
         success: Partage mis à jour.
         failed: Impossible de mettre à jour le partage.
         revoked: Les partages révoqués ne peuvent pas être prolongés.
+        unreadable: "Ce partage ne peut plus être lu, il ne peut donc pas être prolongé."
         invalid_expiration: Option d'expiration invalide.
         invalid_max_reads: Valeur de lectures max invalide.
         max_reads_not_increased: Choisissez une valeur de lectures max supérieure à la limite actuelle.

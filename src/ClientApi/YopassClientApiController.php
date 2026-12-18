@@ -603,6 +603,7 @@ final readonly class YopassClientApiController
         match ($code) {
             'not_found'               => $this->guard->notFound($request, $call),
             'revoked'                 => $this->guard->refuse($request, $call, Response::HTTP_CONFLICT, 'share_revoked'),
+            'unreadable'              => $this->guard->refuse($request, $call, Response::HTTP_CONFLICT, 'share_unreadable'),
             'invalid_expiration'      => $this->guard->refuse($request, $call, Response::HTTP_UNPROCESSABLE_ENTITY, 'invalid_field', [], ['field' => 'expiry']),
             'invalid_max_reads'       => $this->guard->refuse($request, $call, Response::HTTP_UNPROCESSABLE_ENTITY, 'invalid_field', [], ['field' => 'max_reads']),
             'expiration_not_extended' => $this->guard->refuse($request, $call, Response::HTTP_CONFLICT, 'not_extended', [], ['field' => 'expiry']),

@@ -295,7 +295,8 @@ no-store, private`, `Pragma: no-cache`, `X-Content-Type-Options: nosniff`, `Refe
 - `actions` — each `false` unless the principal `canWrite` **and** the policy `canRevoke` **and** the guard grants the
   action for this share. `extend` is `false` or the options that would really extend now: expiry ids whose new expiry
   (from now) is later than `expires_at`, max-reads options greater than `max_reads`; `false` when both lists are empty
-  or the share is revoked. `preview` is never reported.
+  or the share is revoked, or its ciphertext was blanked (consumed, or purged after expiry; ZMT-M2). `preview` is never
+  reported.
 
 **FR-YC-040 `GET /options`** — the API's `me`:
 
@@ -414,7 +415,9 @@ Processing order, each step refusing before the next:
 
 **FR-YC-044 `POST /shares/{id}/extend`** — body `{"expiry"?: "7d", "max_reads"?: 3}` (at least one; other members →
 `422 forbidden_field`); optional `Idempotency-Key`. `200` the `ShareRow`. The new expiry is computed from now.
-`ShareExtendException` mapping: `not_found` → `404 not_found`; `revoked` → `409 share_revoked`; `invalid_expiration` /
+`ShareExtendException` mapping: `not_found` → `404 not_found`; `revoked` → `409 share_revoked`; `unreadable` (the
+ciphertext was blanked: consumed, or purged after expiry; owner decision 2026-12-18, ZMT-M2) → `409 share_unreadable`;
+`invalid_expiration` /
 `invalid_max_reads` → `422 invalid_field` (`field`); `nothing_to_extend` → `422 invalid_field` (`reason:
 nothing_to_extend`); `expiration_not_extended` / `max_reads_not_increased` → `409 not_extended` (`field`).
 
@@ -466,7 +469,7 @@ command. Any refusal is the same `404`, audited (reason `not_found`). No `403` p
 | 403 | `insufficient_scope` (with `WWW-Authenticate`), `context_forbidden`, `module_forbidden`, `feature_forbidden` (the policy denies `list` / `create` / `revoke` to this person) |
 | 404 | `not_found` |
 | 405 | `method_not_allowed` (with `Allow`), the JSON envelope |
-| 409 | `conflict` (`code: CONFLICT_001`, `Retry-After`), `conflict_committed` (`code: CONFLICT_002`), `share_revoked`, `not_extended` |
+| 409 | `conflict` (`code: CONFLICT_001`, `Retry-After`), `conflict_committed` (`code: CONFLICT_002`), `share_revoked`, `share_unreadable`, `not_extended` |
 | 413 | `payload_too_large` |
 | 415 | `unsupported_media_type` |
 | 422 | `forbidden_field`, `invalid_payload`, `invalid_field`, `idempotency_key_reused` |

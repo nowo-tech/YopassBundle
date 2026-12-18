@@ -46,8 +46,9 @@ interface ShareCommandsInterface
      * Extends the expiration (an expiration option id) and / or raises the max reads (a configured value).
      * With the Doctrine ORM driver a share deleted meanwhile is refused with `not_found` and dispatches no event (2.1.1).
      *
-     * @throws ShareExtendException with code `not_found`, `revoked`, `invalid_expiration`, `invalid_max_reads`,
-     *                              `max_reads_not_increased`, `expiration_not_extended` or `nothing_to_extend`
+     * @throws ShareExtendException with code `not_found`, `revoked`, `unreadable` (2.5.0: its ciphertext was blanked),
+     *                              `invalid_expiration`, `invalid_max_reads`, `max_reads_not_increased`,
+     *                              `expiration_not_extended` or `nothing_to_extend`
      */
     public function extend(string $shareId, ?string $expiresIn, ?int $maxReads, ?string $actorId = null): ShareView;
 

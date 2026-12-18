@@ -105,6 +105,7 @@ yopass:
         success: Geheim bijgewerkt.
         failed: Geheim kon niet worden bijgewerkt.
         revoked: Ingetrokken geheimen kunnen niet worden verlengd.
+        unreadable: "Deze share kan niet meer worden gelezen en kan daarom niet worden verlengd."
         invalid_expiration: Ongeldige vervaloptie.
         invalid_max_reads: Ongeldige waarde voor max. lezingen.
         max_reads_not_increased: Kies een hogere waarde voor max. lezingen dan de huidige limiet.

@@ -17,6 +17,7 @@ use Nowo\YopassBundle\Event\ShareExtendedEvent;
 use Nowo\YopassBundle\Event\ShareRevokedEvent;
 use Nowo\YopassBundle\Event\YopassEvents;
 use Nowo\YopassBundle\Repository\ShareRepositoryInterface;
+use Nowo\YopassBundle\Service\ShareRetentionPurger;
 use Nowo\YopassBundle\Tests\Support\ClientApi\QueryCounter;
 use Nowo\YopassBundle\Tests\Support\SecretCapturingLogger;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
@@ -317,6 +318,34 @@ final class ClientApiFlowTest extends ClientApiKernelTestCase
             self::assertError($this->call('DELETE', 'shares/' . $id), 404, 'not_found');
         }
         self::assertSame(200, $this->call('GET', 'shares/' . $beta['id'], context: 'beta')->getStatusCode());
+    }
+
+    /**
+     * ZMT-M2 (owner decision 2026-12-18): a share whose ciphertext was blanked can never be read again, so it is never
+     * extended: consumed by its last read, or expired and swept by the purge. Its row offers no extend; an expired share
+     * the purge has not swept yet still can be extended.
+     */
+    public function testABlankedShareIsNeverExtended(): void
+    {
+        $this->boot();
+        $consumed = $this->create(extra: ['max_reads' => 1]);
+        self::assertSame(200, $this->call('POST', '/share/' . $consumed['id'] . '/consume', null, context: null)->getStatusCode());
+        self::assertFalse(self::json($this->call('GET', 'shares/' . $consumed['id']))['actions']['extend']);
+        self::assertError($this->call('POST', 'shares/' . $consumed['id'] . '/extend', body: ['max_reads' => 3]), 409, 'share_unreadable');
+        self::assertError($this->call('POST', 'shares/' . $consumed['id'] . '/extend', body: ['expiry' => '7d']), 409, 'share_unreadable');
+        self::assertSame(410, $this->call('POST', '/share/' . $consumed['id'] . '/consume', null, context: null)->getStatusCode(), 'Still gone.');
+
+        $expired = $this->create();
+        $this->connection()->executeStatement('UPDATE yopass_secure_shares SET expires_at = ? WHERE id = ?', ['2000-01-01 00:00:00', $expired['id']]);
+        self::assertNotFalse(self::json($this->call('GET', 'shares/' . $expired['id']))['actions']['extend'], 'Not swept yet: still readable once extended.');
+        $this->service(ShareRetentionPurger::class, ShareRetentionPurger::class)->blankUnreadable();
+        $row = self::json($this->call('GET', 'shares/' . $expired['id']));
+        self::assertSame('expired', $row['state']);
+        self::assertFalse($row['actions']['extend']);
+        self::assertError($this->call('POST', 'shares/' . $expired['id'] . '/extend', body: ['expiry' => '7d']), 409, 'share_unreadable');
+
+        $listed = self::json($this->call('GET', 'shares?state=inactive'))['items'];
+        self::assertSame([false, false], array_column(array_column($listed, 'actions'), 'extend'));
     }
 
     public function testEveryVectorRoundTripsThroughTheApiAndThePublicConsume(): void

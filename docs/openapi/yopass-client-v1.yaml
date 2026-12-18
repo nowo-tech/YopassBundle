@@ -111,6 +111,10 @@ paths:
     post:
       operationId: shares_extend
       summary: Extend the expiry (from now) and/or raise the reads
+      description: >-
+        A revoked share answers 409 share_revoked. A share whose ciphertext was blanked (consumed by its last read, or
+        expired and swept by the purge) can never be read again and answers 409 share_unreadable; its row reports
+        actions.extend false.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -218,6 +222,7 @@ components:
         - conflict
         - conflict_committed
         - share_revoked
+        - share_unreadable
         - not_extended
         - payload_too_large
         - unsupported_media_type
@@ -297,6 +302,7 @@ components:
           required: [extend, revoke, delete]
           properties:
             extend:
+              description: 'False for a revoked share and for one whose ciphertext was blanked (consumed or purged after expiry).'
               oneOf:
                 - type: boolean
                   const: false

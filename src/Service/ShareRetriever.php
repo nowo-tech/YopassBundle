@@ -153,7 +153,8 @@ final readonly class ShareRetriever
             'maxReads'     => $share->getMaxReads(),
             'readsLeft'    => $share->getReadsLeft(),
             'expiresAt'    => $share->getExpiresAt()->format(DateTimeImmutable::ATOM),
-            'extendable'   => !$share->getRevokedAt() instanceof DateTimeImmutable,
+            // ZMT-M2: a blanked share can never be read again, so it is not offered for extension either.
+            'extendable' => !$share->getRevokedAt() instanceof DateTimeImmutable && $ciphertext !== '',
         ];
     }
 

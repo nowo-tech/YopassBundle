@@ -105,6 +105,7 @@ yopass:
         success: Share updated.
         failed: Could not update the share.
         revoked: Revoked shares cannot be extended.
+        unreadable: "This share can no longer be read, so it cannot be extended."
         invalid_expiration: Invalid expiration option.
         invalid_max_reads: Invalid max-reads value.
         max_reads_not_increased: Choose a max-reads value higher than the current limit.

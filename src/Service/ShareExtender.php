@@ -61,7 +61,8 @@ final readonly class ShareExtender
      * expiration commit together, or not at all: a refused or failed expiration rolls the raise back. With a repository
      * that implements {@see ExpirationExtendingShareRepositoryInterface} the expiration only moves forward (two
      * concurrent extensions keep the later one; a share revoked meanwhile is refused with "revoked", one deleted
-     * meanwhile with "not_found" and no event, 2.1.1).
+     * meanwhile with "not_found" and no event, 2.1.1). 2.5.0 (ZMT-M2): a share whose ciphertext was blanked (its last
+     * read, or the purge after expiry) is refused with "unreadable", also when the blanking happens meanwhile.
      *
      * @param string|null $extendedById 2.1.0: the acting user's id when no security user is known (id-based commands)
      * @param ShareClientOrigin|null $origin 2.5.0: the client API origin, handed to the event
@@ -75,6 +76,10 @@ final readonly class ShareExtender
 
         if ($share->getRevokedAt() instanceof DateTimeImmutable) {
             throw new ShareExtendException('revoked');
+        }
+        // 2.5.0 (ZMT-M2): a blanked share (consumed or purged after expiry) could only come back as a dead link.
+        if ($share->isCiphertextBlanked()) {
+            throw new ShareExtendException('unreadable');
         }
 
         $changed = false;
@@ -156,7 +161,11 @@ final readonly class ShareExtender
             return new ShareExtendException('not_found');
         }
 
-        return new ShareExtendException($stored->getRevokedAt() instanceof DateTimeImmutable ? 'revoked' : $otherwise);
+        return new ShareExtendException(match (true) {
+            $stored->getRevokedAt() instanceof DateTimeImmutable => 'revoked',
+            $stored->isCiphertextBlanked()                       => 'unreadable',
+            default                                              => $otherwise,
+        });
     }
 
     private function newExpiration(SecureShare $share, string $expiresIn, bool $fromNow): DateTimeImmutable

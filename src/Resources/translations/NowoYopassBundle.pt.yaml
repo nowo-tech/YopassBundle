@@ -105,6 +105,7 @@ yopass:
         success: Segredo atualizado.
         failed: Não foi possível atualizar o segredo.
         revoked: Segredos revogados não podem ser estendidos.
+        unreadable: "Esta partilha já não pode ser lida, por isso não pode ser prolongada."
         invalid_expiration: Opção de expiração inválida.
         invalid_max_reads: Valor de leituras máx. inválido.
         max_reads_not_increased: Escolha um valor de leituras máx. superior ao limite atual.

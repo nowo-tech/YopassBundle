@@ -123,6 +123,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Demo**: device tokens for the client API (`YOPASS_DEMO_API_TOKEN`), and Playwright round trips (key and password
   mode) and refusals.
 
+### Changed
+
+- **Blanked shares cannot be extended** (ZMT-M2, owner decision 2026-12-18): a share whose ciphertext was blanked
+  (consumed by its last read, or expired and swept by the purge) is refused with the new reason `unreadable` (web:
+  `yopass.extend.unreadable` in all shipped locales; client API: `409 share_unreadable`), the manage preview reports
+  `extendable: false` and the client API row `actions.extend: false`. Raising the max reads of a consumed share, which
+  worked until 2.4.x, now always gave a dead link, so it is refused too. The ORM conditional writes also refuse a share
+  blanked meanwhile.
+
 ### Fixed
 
 - **Custom driver with the relation mapping**: a bare creator id given to the id-based ports (`ShareCommands::create()`)

@@ -157,6 +157,23 @@ final class ShareRetrieverTest extends TestCase
         self::assertFalse($result['extendable']);
     }
 
+    /**
+     * ZMT-M2: a consumed or purged-expired share (its ciphertext blanked) is not offered for extension.
+     */
+    public function testPreviewMarksABlankedShareAsNotExtendable(): void
+    {
+        $consumed = $this->share(expiresAt: new DateTimeImmutable('2026-07-27 15:00:00'), ciphertext: '');
+        $consumed->consumeRead();
+        $expired = $this->share(expiresAt: new DateTimeImmutable('2026-07-27 10:00:00'), ciphertext: '');
+
+        foreach ([$consumed, $expired] as $share) {
+            $repository = $this->createMock(ShareRepositoryInterface::class);
+            $repository->method('find')->willReturn($share);
+
+            self::assertFalse((new ShareRetriever($repository, new MockClock('2026-07-27 12:00:00')))->preview($share->getId())['extendable']);
+        }
+    }
+
     private function share(DateTimeImmutable $expiresAt, string $ciphertext = 'cipher'): SecureShare
     {
         $share = new SecureShare('00000000-0000-4000-8000-000000000040', new TestUser());

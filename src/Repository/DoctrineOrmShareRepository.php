@@ -124,8 +124,8 @@ final readonly class DoctrineOrmShareRepository implements ShareRepositoryInterf
     }
 
     /**
-     * One conditional UPDATE (`reads_left = reads_left + delta` where not revoked and max reads unchanged); a managed
-     * instance is refreshed afterwards.
+     * One conditional UPDATE (`reads_left = reads_left + delta` where not revoked, not blanked and max reads unchanged);
+     * a managed instance is refreshed afterwards.
      */
     public function raiseMaxReads(SecureShare $share, int $maxReads): bool
     {
@@ -140,6 +140,9 @@ final readonly class DoctrineOrmShareRepository implements ShareRepositoryInterf
             ->set('s.maxReads', ':maxReads')
             ->where('s.id = :id')
             ->andWhere('s.revokedAt IS NULL')
+            // 2.5.0 (ZMT-M2): never bring a blanked share back (its last read or the purge ran meanwhile).
+            ->andWhere('s.ciphertext <> :blank')
+            ->setParameter('blank', '')
             ->andWhere('s.maxReads = :oldMaxReads')
             ->setParameter('delta', $maxReads - $oldMaxReads)
             ->setParameter('maxReads', $maxReads)
@@ -155,8 +158,8 @@ final readonly class DoctrineOrmShareRepository implements ShareRepositoryInterf
     }
 
     /**
-     * One conditional UPDATE (`expires_at = :new` where not revoked and the stored expiration is earlier, 1.21.0); a
-     * managed instance is refreshed afterwards.
+     * One conditional UPDATE (`expires_at = :new` where not revoked, not blanked (2.5.0) and the stored expiration is
+     * earlier, 1.21.0); a managed instance is refreshed afterwards.
      */
     public function extendExpiration(SecureShare $share, DateTimeImmutable $expiresAt): bool
     {
@@ -165,6 +168,9 @@ final readonly class DoctrineOrmShareRepository implements ShareRepositoryInterf
             ->set('s.expiresAt', ':expiresAt')
             ->where('s.id = :id')
             ->andWhere('s.revokedAt IS NULL')
+            // 2.5.0 (ZMT-M2): never bring a blanked share back (its last read or the purge ran meanwhile).
+            ->andWhere('s.ciphertext <> :blank')
+            ->setParameter('blank', '')
             ->andWhere('s.expiresAt < :expiresAt')
             ->setParameter('expiresAt', $expiresAt)
             ->setParameter('id', $share->getId())

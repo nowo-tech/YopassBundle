@@ -266,7 +266,8 @@ final readonly class YopassClientShareRows
         }
 
         $extend = false;
-        if ($view->state !== ShareView::STATE_REVOKED && $this->allows($call, $share, ShareAccessAction::Extend)) {
+        // ZMT-M2: a blanked share (consumed, or purged after expiry) can never be read again: no extend.
+        if ($view->state !== ShareView::STATE_REVOKED && !$share->isCiphertextBlanked() && $this->allows($call, $share, ShareAccessAction::Extend)) {
             $reads = [];
             foreach ($this->shareOptions['max_reads_options'] as $option) {
                 if ($option > $view->maxReads) {

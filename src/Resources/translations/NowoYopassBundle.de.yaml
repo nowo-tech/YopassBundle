@@ -105,6 +105,7 @@ yopass:
         success: Freigabe aktualisiert.
         failed: Freigabe konnte nicht aktualisiert werden.
         revoked: Widerrufene Freigaben können nicht verlängert werden.
+        unreadable: "Diese Freigabe kann nicht mehr gelesen werden und lässt sich daher nicht verlängern."
         invalid_expiration: Ungültige Ablaufoption.
         invalid_max_reads: Ungültiger Wert für max. Lesungen.
         max_reads_not_increased: Wählen Sie einen höheren Wert für max. Lesungen als das aktuelle Limit.

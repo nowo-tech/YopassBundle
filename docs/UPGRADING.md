@@ -182,6 +182,13 @@ change is required; the client API stays off until you set `nowo_yopass.client_a
   host reading `ciphertext` of inactive shares directly gets an empty string. The last-read blanking is built into the
   bundle's ORM and MongoDB repositories; a custom-driver repository keeps the ciphertext until the purge runs, and only
   if it implements `CiphertextBlankingShareRepositoryInterface` (revoke still blanks through the entity).
+- **Blanked shares can no longer be extended**: a share whose ciphertext was blanked (consumed by its last read, or
+  expired and swept by the purge) can never be read again, so extending it is refused instead of bringing back a dead
+  link. Raising the max reads of a consumed share, which worked until 2.4.x, is refused too. The manage UI shows
+  `yopass.extend.unreadable` (all shipped locales) and its preview no longer offers extension for such a share
+  (`extendable: false`); `ShareCommands::extend()` and `ShareExtender::extend()` throw `ShareExtendException` with
+  the code `unreadable`; the client API answers `409 share_unreadable` and the row's
+  `actions.extend` is `false`. An expired share that the purge has not swept yet can still be extended.
 - **Damaged envelopes**: the public consume refuses a stored ciphertext that is not a valid envelope v1 (or a legacy
   box) without spending a read (`422 {"status":"damaged"}`).
 - **Custom driver + relation mapping**: a bare creator id given to the id-based ports (`ShareCommands::create()`, the

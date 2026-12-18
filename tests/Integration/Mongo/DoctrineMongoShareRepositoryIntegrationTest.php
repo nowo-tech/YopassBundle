@@ -18,6 +18,7 @@ use Nowo\YopassBundle\Doctrine\SecureShareDocumentMetadataListener;
 use Nowo\YopassBundle\Dto\ShareCreateData;
 use Nowo\YopassBundle\Entity\SecureShare;
 use Nowo\YopassBundle\Event\YopassEvents;
+use Nowo\YopassBundle\Exception\ShareExtendException;
 use Nowo\YopassBundle\Repository\DoctrineMongoShareRepository;
 use Nowo\YopassBundle\Service\ShareCreator;
 use Nowo\YopassBundle\Service\ShareExtender;
@@ -235,28 +236,32 @@ final class DoctrineMongoShareRepositoryIntegrationTest extends TestCase
         self::assertNull($this->repository->consumeReadIfAvailable(self::ID));
     }
 
-    public function testExtendingAConsumedShareDoesNotGiveItsReadsBack(): void
+    /**
+     * 2.5.0 (ZMT-M2): the last read blanks the ciphertext, so a consumed share is never extended (it would only come
+     * back as a dead link) and keeps no reads.
+     */
+    public function testAConsumedShareIsNeverExtended(): void
     {
         $this->save($this->newShare(new DateTimeImmutable('+1 hour'), 1));
         self::assertNotNull($this->repository->consumeReadIfAvailable(self::ID));
         $this->dm->clear();
 
-        $share = $this->repository->find(self::ID);
-        self::assertInstanceOf(SecureShare::class, $share);
-        (new ShareExtender($this->repository, DefaultShareOptions::get()))->extend($share, '24h', null);
-        $this->dm->clear();
+        foreach ([['24h', null], [null, 3]] as [$expiry, $maxReads]) {
+            $share = $this->repository->find(self::ID);
+            self::assertInstanceOf(SecureShare::class, $share);
+            try {
+                (new ShareExtender($this->repository, DefaultShareOptions::get()))->extend($share, $expiry, $maxReads);
+                self::fail('A consumed share was extended.');
+            } catch (ShareExtendException $refused) {
+                self::assertSame('unreadable', $refused->errorCode);
+            }
+            $this->dm->clear();
+        }
 
         $loaded = $this->repository->find(self::ID);
         self::assertSame(0, $loaded?->getReadsLeft());
-        self::assertFalse($loaded?->isAvailable());
+        self::assertSame(1, $loaded?->getMaxReads());
         self::assertNull($this->repository->consumeReadIfAvailable(self::ID));
-
-        // Raising max reads from 1 to 3 adds two reads, not three.
-        self::assertInstanceOf(SecureShare::class, $loaded);
-        (new ShareExtender($this->repository, DefaultShareOptions::get()))->extend($loaded, null, 3);
-        $this->dm->clear();
-
-        self::assertSame(2, $this->repository->find(self::ID)?->getReadsLeft());
     }
 
     public function testRaisingMaxReadsKeepsConcurrentConsumes(): void
