@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Table of contents
 
 - [[Unreleased]](#unreleased)
+- [[2.4.2] - 2026-12-18](#242---2026-12-18)
 - [[2.4.1] - 2026-12-18](#241---2026-12-18)
 - [[2.4.0] - 2026-12-15](#240---2026-12-15)
 - [[2.3.0] - 2026-12-15](#230---2026-12-15)
@@ -79,6 +80,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.4.2] - 2026-12-18
+
 ### Fixed
 
 - **A failing access log could spend a read nobody received** (ZMO-L3). Affects the `custom` database driver on a
@@ -108,6 +111,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   TypeScript sources' tests and build configuration) out of the Packagist / GitHub archive. The installed bundle keeps
   `src/` (with the built assets), `docs/`, `examples/`, `composer.json`, README and LICENSE. The shared test vectors are no longer
   in the archive; use them from the repository at `tests/vectors/yopass-v1.json`.
+
+[2.4.2]: https://github.com/nowo-tech/YopassBundle/releases/tag/v2.4.2
 
 ## [2.4.1] - 2026-12-18
 
@@ -1528,7 +1533,7 @@ First stable release of **Yopass Bundle**.
 - Symfony ^7.4 || ^8.0
 - Doctrine ORM ^2.15 || ^3.0 (or MongoDB ODM / custom repository)
 
-[Unreleased]: https://github.com/nowo-tech/YopassBundle/compare/v2.4.1...HEAD
+[Unreleased]: https://github.com/nowo-tech/YopassBundle/compare/v2.4.2...HEAD
 [1.3.0]: https://github.com/nowo-tech/YopassBundle/compare/v1.2.8...v1.3.0
 [1.2.8]: https://github.com/nowo-tech/YopassBundle/compare/v1.2.7...v1.2.8
 [1.2.7]: https://github.com/nowo-tech/YopassBundle/compare/v1.2.6...v1.2.7
