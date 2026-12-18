@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Table of contents
 
 - [[Unreleased]](#unreleased)
+- [[2.5.0] - 2026-12-18](#250---2026-12-18)
 - [[2.4.2] - 2026-12-18](#242---2026-12-18)
 - [[2.4.1] - 2026-12-18](#241---2026-12-18)
 - [[2.4.0] - 2026-12-15](#240---2026-12-15)
@@ -80,6 +81,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-18
+
 ### Added
 
 - **Client API for device tokens** (spec `specs/002-client-api`, [API.md](API.md)): a stateless bearer API under
@@ -144,6 +147,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reached the host repository as a `CreatorId`, which the relation column cannot store (the flush failed). It is now a
   reference on the bundle's own entity manager. Affects `>= 2.1.0 < 2.5.0`, custom driver on a relational platform with
   `user_mapping: relation` only.
+
+[2.5.0]: https://github.com/nowo-tech/YopassBundle/releases/tag/v2.5.0
 
 ## [2.4.2] - 2026-12-18
 
@@ -1598,7 +1603,7 @@ First stable release of **Yopass Bundle**.
 - Symfony ^7.4 || ^8.0
 - Doctrine ORM ^2.15 || ^3.0 (or MongoDB ODM / custom repository)
 
-[Unreleased]: https://github.com/nowo-tech/YopassBundle/compare/v2.4.2...HEAD
+[Unreleased]: https://github.com/nowo-tech/YopassBundle/compare/v2.5.0...HEAD
 [1.3.0]: https://github.com/nowo-tech/YopassBundle/compare/v1.2.8...v1.3.0
 [1.2.8]: https://github.com/nowo-tech/YopassBundle/compare/v1.2.7...v1.2.8
 [1.2.7]: https://github.com/nowo-tech/YopassBundle/compare/v1.2.6...v1.2.7
