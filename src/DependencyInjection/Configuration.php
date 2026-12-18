@@ -223,7 +223,12 @@ final class Configuration implements ConfigurationInterface
                         ->enumNode('platform')
                             ->values(DatabaseDriver::platforms())
                             ->defaultValue(DatabaseDriver::PLATFORM_POSTGRESQL)
-                            ->info('Documented platform (postgresql, mysql, mariadb, sqlite, sqlserver, oracle, mongodb, other).')
+                            ->info('Documented platform (postgresql, mysql, mariadb, sqlite, sqlserver, mongodb, other). Oracle is not supported since 2.5.0.')
+                            // 2.5.1 (ZMT-v-M1): an Oracle host would store blanked ciphertexts as NULL; refused with the way out.
+                            ->validate()
+                                ->ifTrue(static fn (mixed $platform): bool => $platform === DatabaseDriver::PLATFORM_ORACLE)
+                                ->thenInvalid('nowo_yopass.database.platform %s is not supported since 2.5.0 (Oracle stores an empty string as NULL, and the bundle blanks the ciphertext to an empty string). Stay on YopassBundle 2.4.x; see UPGRADING "To 2.5.0".')
+                            ->end()
                         ->end()
                         ->scalarNode('connection')
                             ->defaultValue('default')

@@ -54,7 +54,7 @@ Configure which connection and persistence backend store encrypted shares.
 |--------|---------|-------------|
 | `table_prefix` | `yopass_` | Prefix for table/collection name. Final name: `{prefix}secure_shares`. |
 | `database.driver` | `doctrine_orm` | `doctrine_orm`, `doctrine_mongodb`, or `custom`. |
-| `database.platform` | `postgresql` | Documented platform: `postgresql`, `mysql`, `mariadb`, `sqlite`, `sqlserver`, `mongodb`, `other`. **Oracle is not supported since 2.5.0** (`oracle` is still accepted by the configuration): Oracle stores `''` as NULL, and 2.5.0 blanks the ciphertext to `''` on revoke, last read and expiry. Oracle hosts stay on 2.4.x ([UPGRADING](UPGRADING.md#to-250)). |
+| `database.platform` | `postgresql` | Documented platform: `postgresql`, `mysql`, `mariadb`, `sqlite`, `sqlserver`, `mongodb`, `other`. **Oracle is not supported since 2.5.0** (since 2.5.1 the configuration refuses `oracle` with that message): Oracle stores `''` as NULL, and 2.5.0 blanks the ciphertext to `''` on revoke, last read and expiry. Oracle hosts stay on 2.4.x ([UPGRADING](UPGRADING.md#to-250)). |
 | `database.connection` | `default` | Doctrine DBAL connection name from `config/packages/doctrine.yaml`. |
 | `database.entity_manager` | `default` | Doctrine ORM entity manager for relational databases. The bundle's own entity manager is built on its connection, mapping, event manager and SQL filters (same tables): shares and the access log go through it (with the custom driver, the access log only), so the bundle never flushes, clears, closes or resets this manager (REQ-ARCH-001 rule 6). The private manager is dropped at the outermost request / message / command boundaries and (doctrine/dbal 4) replaced after a rollback on its connection; with doctrine/dbal 3 it runs without that rollback middleware. See [USAGE](USAGE.md#ddd-host-the-bundles-own-entity-manager). |
 | `database.private_entity_manager` | `true` | No effect since 2.0: the private entity manager is the only mode. `true` is accepted and deprecated (remove it; removed in 3.0). `false` fails the container build. |
@@ -447,9 +447,12 @@ or null for every share) and `getStateInstant()`: an override must then return o
 instant (active = not revoked, `expiresAt` after the instant, a read left), one page of them, and their total. The API
 drops any row in the other state, so an override that ignores the state shows short pages, never a wrong row. The
 bundle's ORM and MongoDB repositories filter by state in the query (`StateFilteringShareRepositoryInterface`); a
-custom repository without that interface is scanned in pages of 50, at most `ShareLister::STATE_SCAN_CAP` (1000)
-shares, newest first, and the filtered answer then covers those shares only: implement the interface to page in the
-query with an exact total.
+custom repository without that interface is scanned in pages of 50, at most `ShareLister::STATE_SCAN_CAP` (200 since
+2.5.1; 1000 in 2.5.0) shares, newest first, and the filtered answer then covers those shares only: implement the
+interface to page in the query with an exact total. Since 2.5.1 every scanned share that is not returned is detached
+from the Doctrine manager that holds it (when one does), so the scan never keeps every loaded ciphertext in the host's
+identity map, and the first scan of a worker logs a `notice` naming the repository class and recommending the
+interface.
 
 `ShareDeleteAllEvent::getSubject()` (default: the viewer) is what `ShareRepositoryInterface::removeAllByCreator()`
 receives. Only the viewer or another instance of `nowo_yopass.user_class` is accepted as subject (same rule for

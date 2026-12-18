@@ -283,6 +283,70 @@ final class DoctrineMongoShareRepositoryIntegrationTest extends TestCase
         self::assertSame(8, $stored?->getReadsLeft(), '1 left + 7 added: written as $inc, the consumed reads stay consumed');
     }
 
+    /**
+     * 2.5.1 (ZMT-v-L2): this request loads the share, another worker takes its last read (which blanks the ciphertext),
+     * then this request extends: the conditional write matches nothing and the share is refused as unreadable, never
+     * brought back as an active share without a ciphertext.
+     */
+    public function testALastReadBetweenTheLoadAndTheExtendIsNeverRevived(): void
+    {
+        $this->save($this->newShare(new DateTimeImmutable('+1 hour'), 1));
+        foreach ([[null, 3], ['24h', null]] as [$expiry, $maxReads]) {
+            // A fresh readable share with one read left for each round.
+            $this->client->selectCollection($this->database, 'yopass_secure_shares')->updateOne(['_id' => self::ID], ['$set' => ['ciphertext' => 'cipher', 'readsLeft' => 1]]);
+            $this->dm->clear();
+            $loaded = $this->repository->find(self::ID);
+            self::assertInstanceOf(SecureShare::class, $loaded);
+            $expiresAt = $loaded->getExpiresAt()->format('U.v');
+
+            self::assertNotNull((new DoctrineMongoShareRepository($this->createDocumentManager()))->consumeReadIfAvailable(self::ID));
+
+            try {
+                (new ShareExtender($this->repository, DefaultShareOptions::get()))->extend($loaded, $expiry, $maxReads);
+                self::fail('A share blanked meanwhile was extended.');
+            } catch (ShareExtendException $refused) {
+                self::assertSame('unreadable', $refused->errorCode);
+            }
+            $this->dm->clear();
+
+            $raw = $this->client->selectCollection($this->database, 'yopass_secure_shares')->findOne(['_id' => self::ID]);
+            self::assertNotNull($raw);
+            self::assertSame(['', 0, 1], [$raw['ciphertext'], $raw['readsLeft'], $raw['maxReads']]);
+            self::assertSame($expiresAt, $this->repository->find(self::ID)?->getExpiresAt()->format('U.v'));
+        }
+    }
+
+    /**
+     * 2.5.1 (ZMT-v-L2): the conditional extension of a readable share moves the expiration once, and the save after it
+     * writes nothing stale.
+     */
+    public function testTheExpirationIsExtendedWithOneConditionalWrite(): void
+    {
+        $this->save($this->newShare(new DateTimeImmutable('+1 hour'), 3));
+        $loaded = $this->repository->find(self::ID);
+        self::assertInstanceOf(SecureShare::class, $loaded);
+        self::assertNotNull((new DoctrineMongoShareRepository($this->createDocumentManager()))->consumeReadIfAvailable(self::ID));
+
+        (new ShareExtender($this->repository, DefaultShareOptions::get()))->extend($loaded, '24h', 10);
+        $this->dm->clear();
+
+        $stored = $this->repository->find(self::ID);
+        self::assertGreaterThan(new DateTimeImmutable('+23 hours'), $stored?->getExpiresAt());
+        self::assertSame([10, 9], [$stored?->getMaxReads(), $stored?->getReadsLeft()], 'The concurrent read stays consumed.');
+        self::assertFalse($this->repository->raiseMaxReads($loaded, 10), 'Not a raise.');
+        self::assertFalse($this->repository->extendExpiration($loaded, new DateTimeImmutable('+1 minute')), 'Never moved back.');
+
+        // Deleted by another worker after this request loaded it: refused as not found.
+        $this->client->selectCollection($this->database, 'yopass_secure_shares')->deleteOne(['_id' => self::ID]);
+        try {
+            (new ShareExtender($this->repository, DefaultShareOptions::get()))->extend($loaded, '7d', null);
+            self::fail('A deleted share was extended.');
+        } catch (ShareExtendException $refused) {
+            self::assertSame('not_found', $refused->errorCode);
+        }
+        self::assertNull($this->repository->find(self::ID));
+    }
+
     public function testNegativeStoredReadsAreClampedOnLoad(): void
     {
         $this->save($this->newShare(new DateTimeImmutable('+1 hour'), 3));

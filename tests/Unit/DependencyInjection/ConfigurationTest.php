@@ -90,6 +90,16 @@ final class ConfigurationTest extends TestCase
         $this->process(['user_class' => 'App\\Entity\\User'] + $config);
     }
 
+    /**
+     * 2.5.1: Oracle is refused with the way out (it is not supported since 2.5.0).
+     */
+    public function testTheOraclePlatformIsRefused(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessage('nowo_yopass.database.platform "oracle" is not supported since 2.5.0');
+        $this->process(['user_class' => 'App\\Entity\\User', 'database' => ['platform' => 'oracle']]);
+    }
+
     public function testEveryRemovedKeyIsListedInOneMessage(): void
     {
         $this->expectException(InvalidConfigurationException::class);

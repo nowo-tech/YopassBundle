@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Nowo\YopassBundle\Tests\Unit\Service;
 
 use DateTimeImmutable;
+use Doctrine\Persistence\ManagerRegistry;
+use Doctrine\Persistence\ObjectManager;
 use InvalidArgumentException;
 use LogicException;
 use Nowo\YopassBundle\Entity\SecureShare;
@@ -15,6 +17,7 @@ use Nowo\YopassBundle\Repository\ShareRepositoryInterface;
 use Nowo\YopassBundle\Repository\StateFilteringShareRepositoryInterface;
 use Nowo\YopassBundle\Service\ShareLister;
 use Nowo\YopassBundle\Tests\Stub\TestUser;
+use Nowo\YopassBundle\Tests\Support\SecretCapturingLogger;
 use PHPUnit\Framework\TestCase;
 use stdClass;
 use Symfony\Component\EventDispatcher\EventDispatcher;
@@ -292,6 +295,46 @@ final class ShareListerTest extends TestCase
 
         self::assertSame(ShareLister::STATE_SCAN_CAP, $result['total']);
         self::assertCount(20, $result['shares']);
+    }
+
+    /**
+     * 2.5.1 (ZMT-v-L3): the scan notice is logged once per worker, and every scanned share that is not returned leaves
+     * the host entity manager.
+     */
+    public function testTheScanDetachesWhatItDoesNotReturnAndNoticesOnce(): void
+    {
+        $user   = new TestUser('viewer');
+        $now    = new DateTimeImmutable();
+        $shares = [];
+        for ($i = 0; $i < 60; ++$i) {
+            $shares[] = $this->share($i, $user, $i % 2 === 0 ? '+1 hour' : '-1 hour');
+        }
+        $repository = $this->createMock(ShareRepositoryInterface::class);
+        $repository->method('findByCreatorPaginated')->willReturnCallback(static fn (object $creator, int $limit, int $offset): array => array_slice($shares, $offset, $limit));
+
+        $detached = [];
+        $manager  = $this->createMock(ObjectManager::class);
+        $manager->method('contains')->willReturnCallback(static fn (object $share): bool => $share !== $shares[59]);
+        $manager->method('detach')->willReturnCallback(static function (object $share) use (&$detached): void {
+            $detached[] = $share;
+        });
+        $doctrine = $this->createMock(ManagerRegistry::class);
+        $doctrine->method('getManagerForClass')->willReturn($manager);
+        $logger = new SecretCapturingLogger();
+
+        $lister = new ShareLister($repository, new EventDispatcher(), null, null, $logger, $doctrine);
+        $result = $lister->list($user, 5, 1, [], null, ShareListQueryEvent::STATE_ACTIVE, $now);
+        $lister->list($user, 5, 1, [], null, ShareListQueryEvent::STATE_ACTIVE, $now);
+
+        self::assertSame(30, $result['total']);
+        self::assertCount(5, $result['shares']);
+        self::assertCount(2 * (60 - 5 - 1), $detached, 'Every scanned share but the page (and one the manager does not hold).');
+        foreach ($result['shares'] as $share) {
+            self::assertNotContains($share, $detached);
+        }
+        self::assertCount(1, $logger->records);
+        self::assertSame('notice', $logger->records[0]['level']);
+        self::assertSame(ShareLister::STATE_SCAN_CAP, $logger->records[0]['context']['cap']);
     }
 
     public function testAListStateNeedsAKnownValueAndAnInstant(): void

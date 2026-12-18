@@ -81,6 +81,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **`database.platform: oracle` is refused** when the container is built (ZMT-v-M1 follow-up), with a message naming
+  the reason and UPGRADING "To 2.5.0". Oracle is not supported since 2.5.0 (blanked ciphertexts would be stored as
+  NULL); before, the value was still accepted. No other platform is affected, and the info text no longer lists it.
+- **The state scan of a custom repository loads at most 200 shares** (`ShareLister::STATE_SCAN_CAP`, was 1000,
+  ZMT-v-L3) when it does not implement `StateFilteringShareRepositoryInterface`. Every scanned share that is not
+  returned is detached from the Doctrine manager that holds it, and the first scan of a worker logs a `notice`
+  recommending the interface. The bundle's ORM and MongoDB repositories are not affected.
+
+### Fixed
+
+- **A stale security token of another user class never decides for the API principal** (ZMT-v-L1).
+  `ConfigurableYopassAccessChecker` treated the token's user as the principal when only the id matched, so a stale
+  `Admin#5` token (kept-alive worker, `security: false` firewall) could lend its roles to principal `5` of the
+  configured user class. The token's user now also needs the principal's non-empty security identifier; otherwise the
+  principal's own roles decide.
+- **MongoDB: an extension never brings back a share consumed meanwhile** (ZMT-v-L2). The MongoDB repository extends
+  with one conditional `updateOne` (`MaxReadsRaisingShareRepositoryInterface`, `ExpirationExtendingShareRepositoryInterface`:
+  not revoked, ciphertext not blanked, the loaded max reads / an earlier expiration). A last read between the load and
+  the write made the share active again without a ciphertext (the reveal answered `damaged`); it is now refused as
+  `share_unreadable`. Two concurrent raises from the same state no longer both apply, and two extensions never move
+  the expiration back.
+
+### Documentation
+
+- CONCURRENCY: the 60 s pending lease of the client API idempotency on MongoDB and the custom driver can let a create
+  slower than 60 s and its retry both create a share (the extra one is unreadable, never a leak) (ZMT-v-I2).
+
 ## [2.5.0] - 2026-12-18
 
 ### Added

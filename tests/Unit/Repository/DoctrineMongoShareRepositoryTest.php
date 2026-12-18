@@ -11,9 +11,7 @@ use Doctrine\Persistence\ManagerRegistry;
 use Nowo\YopassBundle\Document\SecureShareDocument;
 use Nowo\YopassBundle\Entity\SecureShare;
 use Nowo\YopassBundle\Repository\DoctrineMongoShareRepository;
-use Nowo\YopassBundle\Service\ShareExtender;
 use Nowo\YopassBundle\Tests\Stub\TestUser;
-use Nowo\YopassBundle\Tests\Support\DefaultShareOptions;
 use PHPUnit\Framework\TestCase;
 
 final class DoctrineMongoShareRepositoryTest extends TestCase
@@ -281,7 +279,10 @@ final class DoctrineMongoShareRepositoryTest extends TestCase
         $repository = new DoctrineMongoShareRepository($documentManager);
         $share      = $repository->find($document->getId());
         self::assertInstanceOf(SecureShare::class, $share);
-        (new ShareExtender($repository, DefaultShareOptions::get()))->extend($share, '24h', null);
+        // 2.5.1: the extender extends through a conditional update (integration test); a save of the share still keeps
+        // the reads left.
+        $share->extendExpiration(new DateTimeImmutable('+1 day'));
+        $repository->persist($share);
 
         self::assertSame(1, $document->getReadsLeft());
         self::assertSame(3, $document->getMaxReads());

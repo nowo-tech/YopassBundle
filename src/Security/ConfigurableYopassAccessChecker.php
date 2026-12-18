@@ -109,13 +109,20 @@ final readonly class ConfigurableYopassAccessChecker implements YopassAccessPoli
     }
 
     /**
-     * Whether the security token holds the user the reference describes (same id, read the same way).
+     * Whether the security token holds the user the reference describes: same id, read the same way, and (2.5.1,
+     * ZMT-v-L1) the same non-empty security identifier, so a stale token of another user class that shares the id
+     * (`Admin#5` against principal `5`) never decides. When in doubt (no identifier on the reference) the reference's
+     * own roles decide.
      */
     private function isTokenUser(UserRef $user): bool
     {
         $tokenUser = $this->security->getUser();
         $reference = $tokenUser instanceof UserInterface ? YopassAccessDecider::userRef($tokenUser) : null;
 
-        return $reference instanceof UserRef && $reference->id === $user->id && $reference->idIsIdentifier === $user->idIsIdentifier;
+        return $reference instanceof UserRef
+            && $reference->id === $user->id
+            && $reference->idIsIdentifier === $user->idIsIdentifier
+            && $user->identifier !== ''
+            && $reference->identifier === $user->identifier;
     }
 }
