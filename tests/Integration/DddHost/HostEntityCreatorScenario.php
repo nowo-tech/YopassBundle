@@ -179,7 +179,7 @@ trait HostEntityCreatorScenario
     private function hostData(int $maxReads): ShareCreateData
     {
         $data             = new ShareCreateData();
-        $data->ciphertext = '{"v":1,"c":"cipher"}';
+        $data->ciphertext = '{"v":1,"mode":"key","box":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}';
         $data->maxReads   = $maxReads;
 
         return $data;

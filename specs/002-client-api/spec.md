@@ -280,6 +280,13 @@ no-store, private`, `Pragma: no-cache`, `X-Content-Type-Options: nosniff`, `Refe
   `public_path`; no query, no fragment (Q-YC-8). The host MUST make that origin trustworthy: `framework.trusted_hosts`
   for the API path, or a fixed `router.request_context` / `default_uri` used for these URLs (documented in SECURITY).
   A client refuses any `url` whose origin differs from the API base it was configured with.
+- **`public_path` format** (desktop question 2026-12-18): always `<host prefix>/<id>` — the host's
+  `web_ui.path_prefix` and `routes.public_show.path` (default `/share/{id}`), so the prefix differs per host; the last
+  segment is the lower-case id. Enforced twice: the container build refuses to turn the API on when
+  `routes.public_show.path` does not end with `/{id}` as its only share placeholder (`{_locale}` allowed in the prefix)
+  or holds `?`, `#` or `%`; and every row is checked before it is sent (plain segments only, no query, fragment,
+  `%`-escape, userinfo or dot segment, `url` = origin + `public_path`) — a link that breaks a rule is a `500`, never a
+  row. A client still checks the invariants itself.
 - **Row invariants** (every `ShareRow`, tested on every answer): `public_path` is always present; `url` = origin +
   `public_path`; the last path segment of both is the `id`; `id` is a **lower-case canonical UUID**
   (`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`); `public_path` and `url` carry no query, fragment,
@@ -347,6 +354,11 @@ no-store, private`, `Pragma: no-cache`, `X-Content-Type-Options: nosniff`, `Refe
 - `limits`: the five budgets of FR-YC-050 (`0` = that budget is off).
 - `expiry_options[].seconds` = the interval measured from now. Labels: the bundle's translations
   (`yopass.expires.<id>`) negotiated from `Accept-Language`, fallback `en`.
+- `max_secret_chars` (desktop question 2026-12-18): published for clients only and **not enforced by the server**,
+  which never sees the text. It counts **Unicode code points of the trimmed text**, exactly as the web does
+  (`[...text.trim()].length`, the create form's counter and submit check). The only server-side size limit is
+  `max_payload_bytes` on the canonical envelope (`413`, FR-YC-024); an envelope whose text has more than
+  `max_secret_chars` code points but fits `max_payload_bytes` is accepted (tested with the `size-at-limit` vector).
 - `max_payload_bytes` = `max_ciphertext_bytes`; `max_secret_chars` = `max_secret_chars` (client-side only);
   `page_size` = `shares.list_page_size`. Values follow the 2.3 runtime settings on every request.
 
@@ -412,6 +424,18 @@ retention or delete.
 
 **FR-YC-046 `DELETE /shares/{id}`** — optional `Idempotency-Key`. `204`, no body; refused by the host's delete rule
 (guard action `delete`) → `404`; a second delete → `404` (with the same `Idempotency-Key` → `204` replay).
+
+**FR-YC-046a Cleaning up a share the client cannot use** (desktop question 2026-12-18). A client that refuses the
+`url` of a `201` (another origin than its API base, or a row that breaks the invariants) holds no usable link; it
+discarded the key, so the stored envelope can never be read by anyone. There is **no** unconditional delete for the
+creator: `DELETE` keeps every check (write flag, policy `canRevoke`, the host's `delete` rule, `includes()`), because a
+host may forbid deletions (retention, audit) and the API never bypasses the web's rules. The `201` row's `actions` are
+authoritative for the request's context: `actions.delete: true` means an immediate `DELETE shares/{id}` with the same
+token and context answers `204` (budgets aside); `false` means it would be refused. The client then: `DELETE` when
+`actions.delete`; else `POST …/revoke` when `actions.revoke` (blanks the ciphertext, Q-YC-14); else leaves the share
+to expire. It never retries the create with the same `Idempotency-Key` to "fix" the link (a replay returns the same
+row). Tested: create then delete at once; a host rule that refuses `delete` makes the row's `actions.delete` false and
+the `DELETE` a `404`; a principal without `canRevoke` gets `actions.delete: false` and `403 feature_forbidden`.
 
 **FR-YC-047 `POST /logout`** (Q-YC-11) — `204` for any presented token, valid or not (no oracle); only a token the
 resolver accepts (or answers with `YopassModuleForbiddenException`) reaches the revoker; no scope or context check;

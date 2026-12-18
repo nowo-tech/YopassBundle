@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Nowo\YopassBundle\Service;
 
 use LogicException;
+use Nowo\YopassBundle\Creator\CreatorId;
 use Nowo\YopassBundle\Creator\CreatorReferenceResolverInterface;
 use Nowo\YopassBundle\Entity\SecureShare;
 use Nowo\YopassBundle\Event\ShareListQueryEvent;
@@ -41,14 +42,18 @@ final readonly class ShareLister
      * LogicException unless a listener supplied the result ({@see ShareListQueryEvent::overrideList()}).
      *
      * @param array<string, mixed> $filters Data of the host filter form (ShareListFiltersEvent), handed to the query event
+     * @param object|null $listSubject 2.5.0: the initial list subject (default: the viewer); the client API passes the
+     *                                 principal's {@see CreatorId}, its viewer being a
+     *                                 stand-in security user
      *
      * @throws LogicException When a listener set an unsupported list subject without overriding the list
      *
      * @return array{shares: list<SecureShare>, total: int, own_total: int}
      */
-    public function list(UserInterface $viewer, int $pageSize, int $page, array $filters = []): array
+    public function list(UserInterface $viewer, int $pageSize, int $page, array $filters = [], ?object $listSubject = null): array
     {
-        $queryEvent = new ShareListQueryEvent($viewer, $viewer, $pageSize, $page, $filters);
+        $subject    = $listSubject ?? $viewer;
+        $queryEvent = new ShareListQueryEvent($viewer, $subject, $pageSize, $page, $filters);
         $this->eventDispatcher->dispatch($queryEvent, YopassEvents::SHARE_LIST_QUERY);
 
         if (!$queryEvent->hasOverride()) {
@@ -64,20 +69,20 @@ final readonly class ShareLister
             $shares = $queryEvent->getOverrideShares();
             $total  = $queryEvent->getOverrideTotal();
         } elseif ($pageSize > 0) {
-            $subject = $this->creator($queryEvent->getListSubject());
-            $total   = $this->shareRepository->countByCreator($subject);
-            $shares  = $this->shareRepository->findByCreatorPaginated($subject, $pageSize, $queryEvent->getOffset());
+            $creator = $this->creator($queryEvent->getListSubject());
+            $total   = $this->shareRepository->countByCreator($creator);
+            $shares  = $this->shareRepository->findByCreatorPaginated($creator, $pageSize, $queryEvent->getOffset());
         } else {
-            $subject = $this->creator($queryEvent->getListSubject());
-            $shares  = $this->shareRepository->findByCreator($subject);
+            $creator = $this->creator($queryEvent->getListSubject());
+            $shares  = $this->shareRepository->findByCreator($creator);
             $total   = count($shares);
         }
 
         // What "delete all" would remove: a listener's figure, else the default query's total, else a count.
         $ownTotal = $queryEvent->getOwnTotal()
-            ?? (!$queryEvent->hasOverride() && $queryEvent->getListSubject() === $viewer
+            ?? (!$queryEvent->hasOverride() && $queryEvent->getListSubject() === $subject
                 ? $total
-                : $this->shareRepository->countByCreator($this->creator($viewer)));
+                : $this->shareRepository->countByCreator($this->creator($subject)));
 
         $resultEvent = new ShareListResultEvent($viewer, $shares, $total);
         $this->eventDispatcher->dispatch($resultEvent, YopassEvents::SHARE_LIST_RESULT);

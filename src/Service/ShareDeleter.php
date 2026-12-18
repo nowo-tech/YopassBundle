@@ -9,6 +9,7 @@ use Nowo\YopassBundle\Creator\CreatorReferenceResolverInterface;
 use Nowo\YopassBundle\Doctrine\HostCreatorReference;
 use Nowo\YopassBundle\Entity\SecureShare;
 use Nowo\YopassBundle\Event\ShareBulkDeletedEvent;
+use Nowo\YopassBundle\Event\ShareClientOrigin;
 use Nowo\YopassBundle\Event\ShareDeleteAllEvent;
 use Nowo\YopassBundle\Event\ShareDeletedEvent;
 use Nowo\YopassBundle\Event\YopassEvents;
@@ -73,16 +74,18 @@ final readonly class ShareDeleter
      * one conditional statement: of two concurrent deletes of the same share only one removes the row, returns true and
      * dispatches the event (REQ-RUNTIME-003). Other repositories remove the loaded share and flush.
      *
+     * @param ShareClientOrigin|null $origin 2.5.0: the client API origin, handed to the event
+     *
      * @return bool whether this call deleted the share (false: no share with this id)
      */
-    public function deleteById(string $shareId, ?string $deletedById = null): bool
+    public function deleteById(string $shareId, ?string $deletedById = null, ?ShareClientOrigin $origin = null): bool
     {
         $share = $this->shareRepository->find($shareId);
         if (!$share instanceof SecureShare || $share->getId() !== $shareId) {
             return false;
         }
 
-        $event = ShareDeletedEvent::fromShare($share, null, $this->hostCreators?->forHost($share->getCreator()), $deletedById, $this->clock?->now());
+        $event = ShareDeletedEvent::fromShare($share, null, $this->hostCreators?->forHost($share->getCreator()), $deletedById, $this->clock?->now(), $origin);
 
         if ($this->shareRepository instanceof ShareSummaryRepositoryInterface) {
             // @igor-ignore - Service coordinates I/O or request-scoped work; not unsafe worker singleton state.

@@ -55,6 +55,7 @@ yopass:
         file_too_large: Die Datei überschreitet das Limit von 512 KB.
         password: Geben Sie ein Entschlüsselungspasswort ein.
         password_whitespace: 'Das Passwort darf nicht mit einem Leerzeichen beginnen oder enden. Entfernen Sie die Leerzeichen und versuchen Sie es erneut.'
+        password_too_short: 'Das Passwort muss mindestens %min% Zeichen lang sein.'
         invalid_ciphertext: Der übermittelte verschlüsselte Inhalt ist ungültig.
         file_not_enabled: Dateifreigaben sind nicht aktiviert.
         create: Freigabe konnte nicht erstellt werden.
@@ -153,6 +154,7 @@ yopass:
         e2e_notice: Entschlüsselung erfolgt in Ihrem Browser; vom Server wird nur die verschlüsselte Nutzlast abgerufen.
         reveal: Geheimnis anzeigen
         unavailable: Dieser Link ist nicht mehr verfügbar (abgelaufen, widerrufen oder aufgebraucht).
+        damaged: 'Dieser Link ist beschädigt und kann nicht angezeigt werden. Es wurde kein Abruf verbraucht; bitten Sie den Absender um einen neuen Link.'
         password_field: Entschlüsselungspasswort
         key_required: Geben Sie den Entschlüsselungsschlüssel ein.
         password_required: Geben Sie das Entschlüsselungspasswort ein.

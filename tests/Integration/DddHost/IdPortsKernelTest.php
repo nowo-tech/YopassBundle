@@ -360,7 +360,7 @@ final class IdPortsKernelTest extends TestCase
     private function data(int $maxReads = 1): ShareCreateData
     {
         $data             = new ShareCreateData();
-        $data->ciphertext = 'cipher';
+        $data->ciphertext = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
         $data->maxReads   = $maxReads;
 
         return $data;

@@ -55,6 +55,7 @@ yopass:
         file_too_large: Het bestand overschrijdt de limiet van 512 KB.
         password: Voer een ontsleutelingswachtwoord in.
         password_whitespace: 'Het wachtwoord mag niet beginnen of eindigen met een spatie. Verwijder de spaties en probeer het opnieuw.'
+        password_too_short: 'Het wachtwoord moet minstens %min% tekens bevatten.'
         invalid_ciphertext: De ingediende versleutelde inhoud is ongeldig.
         file_not_enabled: Bestanden delen is niet ingeschakeld.
         create: Geheim kon niet worden aangemaakt.
@@ -153,6 +154,7 @@ yopass:
         e2e_notice: Ontsleuteling gebeurt in uw browser; alleen de versleutelde payload wordt van de server opgehaald.
         reveal: Geheim tonen
         unavailable: Deze link is niet meer beschikbaar (verlopen, ingetrokken of verbruikt).
+        damaged: 'Deze link is beschadigd en kan niet worden getoond. Er is geen weergave verbruikt; vraag de afzender om een nieuwe link.'
         password_field: Ontsleutelingswachtwoord
         key_required: Voer de ontsleutelingssleutel in.
         password_required: Voer het ontsleutelingswachtwoord in.

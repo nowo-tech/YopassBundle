@@ -4,17 +4,35 @@ declare(strict_types=1);
 
 namespace Nowo\YopassBundle\DependencyInjection;
 
+use Nowo\CorrelationContract\CorrelationIdProviderInterface;
 use Nowo\InstanceSettingsBundle\NowoInstanceSettingsBundle;
 use Nowo\InstanceSettingsBundle\Settings\InstanceSettingsInterface;
 use Nowo\TransactionDoctrine\Symfony\Conflict\ConflictResponsePolicy;
 use Nowo\TransactionDoctrine\WriteUnit\CommitLedger;
 use Nowo\TransactionDoctrine\WriteUnit\Dbal\CommitTrackingMiddleware;
+use Nowo\YopassBundle\ClientApi\Contract\YopassClientAudiencePolicyInterface;
+use Nowo\YopassBundle\ClientApi\Contract\YopassClientContextPolicyInterface;
+use Nowo\YopassBundle\ClientApi\Contract\YopassClientPrincipalResolverInterface;
+use Nowo\YopassBundle\ClientApi\Contract\YopassClientTokenRevokerInterface;
+use Nowo\YopassBundle\ClientApi\Idempotency\DoctrineMongoClientIdempotencyStore;
+use Nowo\YopassBundle\ClientApi\Idempotency\DoctrineOrmClientIdempotencyStore;
+use Nowo\YopassBundle\ClientApi\Idempotency\YopassClientIdempotency;
+use Nowo\YopassBundle\ClientApi\YopassClientApiController;
+use Nowo\YopassBundle\ClientApi\YopassClientApiGuard;
+use Nowo\YopassBundle\ClientApi\YopassClientApiListener;
+use Nowo\YopassBundle\ClientApi\YopassClientApiRouteLoader;
+use Nowo\YopassBundle\ClientApi\YopassClientCallAccessor;
+use Nowo\YopassBundle\ClientApi\YopassClientRateLimits;
+use Nowo\YopassBundle\ClientApi\YopassClientRequestId;
+use Nowo\YopassBundle\ClientApi\YopassClientShareRows;
+use Nowo\YopassBundle\Command\PurgeOldSharesCommand;
 use Nowo\YopassBundle\Controller\ShareManageController;
 use Nowo\YopassBundle\Creator\CreatorClassPolicy;
 use Nowo\YopassBundle\Creator\CreatorReferenceResolverInterface;
 use Nowo\YopassBundle\Creator\DoctrineCreatorReferenceResolver;
 use Nowo\YopassBundle\Database\DatabaseDriver;
 use Nowo\YopassBundle\DependencyInjection\Compiler\AccessLogMappingPass;
+use Nowo\YopassBundle\DependencyInjection\Compiler\ClientApiPortsPass;
 use Nowo\YopassBundle\DependencyInjection\Compiler\PrivateEntityManagerPass;
 use Nowo\YopassBundle\Doctrine\HostCommitEventRelay;
 use Nowo\YopassBundle\Doctrine\HostCreatorReference;
@@ -42,12 +60,14 @@ use Nowo\YopassBundle\Service\ShareConsumedNotifier;
 use Nowo\YopassBundle\Service\ShareCreator;
 use Nowo\YopassBundle\Service\ShareDeleter;
 use Nowo\YopassBundle\Service\ShareExtender;
+use Nowo\YopassBundle\Service\ShareLister;
 use Nowo\YopassBundle\Service\ShareRetentionPurger;
 use Nowo\YopassBundle\Service\ShareRevoker;
 use Nowo\YopassBundle\Settings\ConfiguredYopassConfigProvider;
 use Nowo\YopassBundle\Settings\InstanceSettingsYopassConfigProvider;
 use Nowo\YopassBundle\Settings\YopassConfigProviderInterface;
 use Nowo\YopassBundle\Settings\YopassRuntimeSettingsSection;
+use Nowo\YopassBundle\Share\ShareAccessGuardInterface;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\Config\Definition\Processor;
@@ -60,6 +80,9 @@ use Symfony\Component\DependencyInjection\Extension\PrependExtensionInterface;
 use Symfony\Component\DependencyInjection\Loader\YamlFileLoader;
 use Symfony\Component\DependencyInjection\Reference;
 use Symfony\Component\HttpKernel\KernelEvents;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
+use Symfony\Component\RateLimiter\Storage\CacheStorage;
 
 use function array_column;
 use function array_filter;
@@ -70,6 +93,7 @@ use function in_array;
 use function interface_exists;
 use function is_array;
 use function is_string;
+use function preg_match;
 use function rtrim;
 use function sprintf;
 use function trim;
@@ -112,14 +136,37 @@ final class YopassExtension extends Extension implements PrependExtensionInterfa
     /** 2.1.0: the boundary subscriber that releases or drops the held share events (Doctrine ORM driver). */
     public const HOST_COMMIT_EVENTS_BOUNDARIES = 'nowo_yopass.host_commit_events.boundaries';
 
+    /** 2.5.0: whether the client API is on (`client_api.principal_resolver` set). */
+    public const CLIENT_API_ENABLED_PARAMETER = 'nowo_yopass.client_api.enabled';
+
+    /** 2.5.0: the client API path prefix, `<client_api.prefix>/yopass/v1`. */
+    public const CLIENT_API_PATH_PARAMETER = 'nowo_yopass.client_api.v1_path_prefix';
+
+    /** 2.5.0: the configured client API ports (interface => [config key, service id]), checked by {@see ClientApiPortsPass}. */
+    public const CLIENT_API_PORTS_PARAMETER = 'nowo_yopass.client_api.ports';
+
+    /** 2.5.0: the optional request-id source (nowo-tech/correlation-contract). */
+    public const CORRELATION_PROVIDER = CorrelationIdProviderInterface::class;
+
+    /** 2.5.0: `client_api.limits` keys => YopassClientRateLimits arguments. */
+    public const CLIENT_API_LIMITS = [
+        'per_ip_per_minute'             => '$perIp',
+        'per_token_per_minute'          => '$perToken',
+        'writes_per_token_per_minute'   => '$writesPerToken',
+        'creates_per_person_per_minute' => '$createsPerPerson',
+        'logout_per_token_per_minute'   => '$logoutPerToken',
+    ];
+
     /** 1.22.0: the boundary subscriber that drops the private document manager (MongoDB ODM driver). */
     public const PRIVATE_DOCUMENT_MANAGER_BOUNDARIES = 'nowo_yopass.private_document_manager.boundaries';
 
     /**
      * @param string $instanceSettingsInterface InstanceSettings interface to probe (tests pass another one)
+     * @param string $rateLimiterInterface 2.5.0: symfony/rate-limiter interface to probe (tests pass another one)
      */
     public function __construct(
         private readonly string $instanceSettingsInterface = InstanceSettingsInterface::class,
+        private readonly string $rateLimiterInterface = RateLimiterFactoryInterface::class,
     ) {
     }
 
@@ -230,6 +277,163 @@ final class YopassExtension extends Extension implements PrependExtensionInterfa
         $this->registerConfigProvider($container, $config['runtime_settings']['source']);
         $this->registerFileHandler($container, $config['file_handler'] ?? null);
         $this->registerHostCommitEvents($container, $driver, (bool) $config['events']['after_host_commit']);
+        $this->registerClientApi($container, $config, $driver, $database, $accessCheckerId);
+    }
+
+    /**
+     * 2.5.0: the client API (`client_api`). The route loader is always registered and yields no route while the API is
+     * off; the idempotency store is registered with every driver that has one (erasure removes a person's records even
+     * after the API is turned off); the guard, controller and listeners only while `principal_resolver` is set.
+     *
+     * @param array<string, mixed> $config
+     * @param array<string, mixed> $database
+     */
+    private function registerClientApi(ContainerBuilder $container, array $config, string $driver, array $database, string $accessCheckerId): void
+    {
+        /** @var array{principal_resolver: string|null, context_policy: string|null, audience_policy: string|null, token_revoker: string|null, prefix: string, context_header: string, module_name: string, idempotency_ttl: string, limits: array{per_ip_per_minute: int, per_token_per_minute: int, writes_per_token_per_minute: int, creates_per_person_per_minute: int, logout_per_token_per_minute: int}} $api */
+        $api        = $config['client_api'];
+        $resolver   = is_string($api['principal_resolver']) && $api['principal_resolver'] !== '' ? $api['principal_resolver'] : null;
+        $enabled    = $resolver !== null;
+        $pathPrefix = rtrim($api['prefix'], '/') . YopassClientApiRouteLoader::SEGMENT;
+        $container->setParameter(self::CLIENT_API_ENABLED_PARAMETER, $enabled);
+        $container->setParameter(self::CLIENT_API_PATH_PARAMETER, $pathPrefix);
+        $container->setDefinition(YopassClientApiRouteLoader::class, (new Definition(YopassClientApiRouteLoader::class, [$enabled, $pathPrefix]))
+            ->addTag('routing.loader'));
+
+        $store = $this->registerIdempotencyStore($container, $config, $driver, $database, $enabled);
+        if ($store !== null && $container->hasDefinition(ShareCommands::class)) {
+            $container->getDefinition(ShareCommands::class)->setArgument('$idempotency', new Reference($store));
+        }
+        if ($store === null || !$enabled) {
+            return;
+        }
+
+        // Y-2 (FR-YC-040 rows): `public_path` is `<host prefix>/<id>`; the route must end with its only placeholder.
+        $publicPath = $config['web_ui']['path_prefix'] . $config['routes']['public_show']['path'];
+        if (preg_match('#^(/([^/{}?\#%]+|\{_locale\}))*/\{id\}$#D', (string) $publicPath) !== 1) {
+            throw new InvalidConfigurationException(sprintf('nowo_yopass.client_api needs routes.public_show.path to end with "/{id}" as its only share placeholder ({_locale} allowed in the prefix), without query, fragment or %%-escape (the client API rows link to "<prefix>/<id>"), got "%s".', (string) $publicPath));
+        }
+
+        if (!interface_exists($this->rateLimiterInterface)) {
+            throw new InvalidConfigurationException('nowo_yopass.client_api needs symfony/rate-limiter (composer require symfony/rate-limiter): every client API budget is a rate limiter.');
+        }
+
+        $clock = new Reference(ClockInterface::class, ContainerInterface::NULL_ON_INVALID_REFERENCE);
+        $container->setDefinition(YopassClientIdempotency::class, new Definition(YopassClientIdempotency::class, [
+            new Reference($store),
+            $api['idempotency_ttl'],
+            $clock,
+            $driver === DatabaseDriver::DOCTRINE_ORM,
+        ]));
+        if ($container->hasDefinition(PurgeOldSharesCommand::class)) {
+            $container->getDefinition(PurgeOldSharesCommand::class)->setArgument('$idempotency', new Reference(YopassClientIdempotency::class));
+        }
+
+        $limits = [];
+        foreach (self::CLIENT_API_LIMITS as $key => $argument) {
+            $limit = (int) $api['limits'][$key];
+            if ($limit <= 0) {
+                $limits[$argument] = null;
+
+                continue;
+            }
+            $limits[$argument] = new Definition(RateLimiterFactory::class, [
+                ['id' => 'nowo_yopass_client_' . $key, 'policy' => 'fixed_window', 'limit' => $limit, 'interval' => '1 minute'],
+                new Definition(CacheStorage::class, [new Reference('cache.app')]),
+            ]);
+        }
+        $container->setDefinition(YopassClientRateLimits::class, new Definition(YopassClientRateLimits::class, ['$numbers' => $api['limits']] + $limits));
+
+        $optional = static fn (?string $id): ?Reference => is_string($id) && $id !== '' ? new Reference($id) : null;
+        $ports    = [YopassClientPrincipalResolverInterface::class => ['principal_resolver', $resolver]];
+        foreach (['context_policy' => YopassClientContextPolicyInterface::class, 'audience_policy' => YopassClientAudiencePolicyInterface::class, 'token_revoker' => YopassClientTokenRevokerInterface::class] as $key => $interface) {
+            if (is_string($api[$key]) && $api[$key] !== '') {
+                $ports[$interface] = [$key, $api[$key]];
+            }
+        }
+        $container->setParameter(self::CLIENT_API_PORTS_PARAMETER, $ports);
+        $container->setDefinition(YopassClientApiGuard::class, new Definition(YopassClientApiGuard::class, [
+            '$resolver'      => new Reference($resolver),
+            '$policy'        => new Reference($accessCheckerId),
+            '$limits'        => new Reference(YopassClientRateLimits::class),
+            '$contextHeader' => $api['context_header'],
+            '$moduleName'    => $api['module_name'],
+            '$contexts'      => $optional($api['context_policy']),
+            '$revoker'       => $optional($api['token_revoker']),
+            '$events'        => new Reference('event_dispatcher', ContainerInterface::NULL_ON_INVALID_REFERENCE),
+            '$clock'         => $clock,
+        ]));
+        $container->setDefinition(YopassClientRequestId::class, new Definition(YopassClientRequestId::class, [
+            new Reference(self::CORRELATION_PROVIDER, ContainerInterface::NULL_ON_INVALID_REFERENCE),
+        ]));
+        $container->setDefinition(YopassClientCallAccessor::class, new Definition(YopassClientCallAccessor::class, [new Reference('request_stack')]));
+        $container->setDefinition(YopassClientShareRows::class, new Definition(YopassClientShareRows::class, [
+            '$guard'           => new Reference(ShareAccessGuardInterface::class),
+            '$urls'            => new Reference('router'),
+            '$shareOptions'    => $config['shares'],
+            '$publicRouteName' => $config['routes']['public_show']['name'],
+            '$audiences'       => $optional($api['audience_policy']),
+            '$logger'          => new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE),
+            '$strictExtraKeys' => '%kernel.debug%',
+        ]));
+        $container->setDefinition(YopassClientApiController::class, (new Definition(YopassClientApiController::class, [
+            '$guard'              => new Reference(YopassClientApiGuard::class),
+            '$rows'               => new Reference(YopassClientShareRows::class),
+            '$commands'           => new Reference(ShareCommands::class),
+            '$shares'             => new Reference(ShareRepositoryInterface::class),
+            '$lister'             => new Reference(ShareLister::class),
+            '$access'             => new Reference(ShareAccessGuardInterface::class),
+            '$policy'             => new Reference($accessCheckerId),
+            '$idempotency'        => new Reference(YopassClientIdempotency::class),
+            '$settings'           => new Reference(YopassConfigProviderInterface::class),
+            '$translator'         => new Reference('translator'),
+            '$shareOptions'       => $config['shares'],
+            '$sharingOptions'     => $config['sharing'],
+            '$maxCiphertextBytes' => $config['max_ciphertext_bytes'],
+            '$maxSecretChars'     => $config['max_secret_chars'],
+            '$pathPrefix'         => $pathPrefix,
+            '$audiences'          => $optional($api['audience_policy']),
+            '$logger'             => new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE),
+            '$clock'              => $clock,
+        ]))->setPublic(true)->addTag('controller.service_arguments'));
+        $container->setDefinition(YopassClientApiListener::class, (new Definition(YopassClientApiListener::class, [new Reference(YopassClientRequestId::class), $pathPrefix]))
+            ->addTag('kernel.event_listener', ['event' => KernelEvents::EXCEPTION, 'method' => 'onException', 'priority' => YopassClientApiListener::EXCEPTION_PRIORITY])
+            ->addTag('kernel.event_listener', ['event' => KernelEvents::RESPONSE, 'method' => 'onResponse', 'priority' => -16]));
+        if ($container->hasDefinition(YopassConflictListener::class)) {
+            $container->getDefinition(YopassConflictListener::class)->setArgument('$clientApiErrors', new Reference(YopassClientApiListener::class));
+        }
+    }
+
+    /**
+     * The idempotency store of the driver: the bundle's own entity manager (Doctrine ORM, or the custom driver on a
+     * relational platform), the bundle's own document manager (MongoDB ODM). The custom driver on another platform has
+     * none: the API cannot be turned on there.
+     *
+     * @param array<string, mixed> $config
+     * @param array<string, mixed> $database
+     */
+    private function registerIdempotencyStore(ContainerBuilder $container, array $config, string $driver, array $database, bool $enabled): ?string
+    {
+        if ($driver === DatabaseDriver::DOCTRINE_MONGODB) {
+            $container->setDefinition(DoctrineMongoClientIdempotencyStore::class, new Definition(DoctrineMongoClientIdempotencyStore::class, [
+                new Reference(YopassDocumentManager::class),
+                rtrim((string) $config['table_prefix'], '_') . '_client_idempotency',
+            ]));
+
+            return DoctrineMongoClientIdempotencyStore::class;
+        }
+
+        if ($container->hasDefinition(YopassEntityManager::class)) {
+            $container->setDefinition(DoctrineOrmClientIdempotencyStore::class, new Definition(DoctrineOrmClientIdempotencyStore::class, [new Reference(YopassEntityManager::class)]));
+
+            return DoctrineOrmClientIdempotencyStore::class;
+        }
+
+        if ($enabled) {
+            throw new InvalidConfigurationException(sprintf('nowo_yopass.client_api needs an idempotency store: database.driver "custom" with platform "%s" has none. Use a relational platform (the bundle then keeps the store on database.entity_manager) or turn the client API off.', (string) $database['platform']));
+        }
+
+        return null;
     }
 
     /**
@@ -658,6 +862,8 @@ final class YopassExtension extends Extension implements PrependExtensionInterfa
             ->setArgument('$userMapping', $config['user_mapping'])
             // REQ-SEC-006 (1.20.4): warns when MySQL only offers the PAD SPACE utf8mb4_bin for the creator id column
             ->setArgument('$logger', new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE))
+            // 2.5.0: the client API idempotency table follows table_prefix.
+            ->setArgument('$idempotencyTableName', rtrim((string) $config['table_prefix'], '_') . '_client_idempotency')
             ->addTag('doctrine.event_listener', ['event' => 'loadClassMetadata']));
 
         if ($accessLogEnabled) {

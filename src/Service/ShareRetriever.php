@@ -9,6 +9,7 @@ use DateTimeImmutable;
 use JsonException;
 use Nowo\YopassBundle\Doctrine\ShareWriteUnit;
 use Nowo\YopassBundle\Entity\SecureShare;
+use Nowo\YopassBundle\Envelope\ShareEnvelopeV1;
 use Nowo\YopassBundle\Event\YopassEvents;
 use Nowo\YopassBundle\Repository\ShareRepositoryInterface;
 use Psr\Clock\ClockInterface;
@@ -21,6 +22,9 @@ use const JSON_THROW_ON_ERROR;
  */
 final readonly class ShareRetriever
 {
+    /** 2.5.0: the consume answer for a share whose stored ciphertext cannot be revealed (FR-YC-096). */
+    public const STATUS_DAMAGED = 'damaged';
+
     private ClockInterface $clock;
 
     /**
@@ -56,6 +60,13 @@ final readonly class ShareRetriever
      */
     public function consume(string $shareId, ?Closure $inUnit = null): array
     {
+        // 2.5.0 (FR-YC-096, Q-YC-17): a readable share whose stored ciphertext is neither a valid v1 envelope nor a
+        // legacy box can never be revealed: refuse it without spending a read.
+        $stored = $this->shareRepository->find($shareId);
+        if ($stored instanceof SecureShare && $this->isDamaged($stored)) {
+            return ['status' => self::STATUS_DAMAGED];
+        }
+
         $consume = function () use ($shareId, $inUnit): ?SecureShare {
             $share = $this->shareRepository->consumeReadIfAvailable($shareId);
             if ($share instanceof SecureShare && $inUnit instanceof Closure) {
@@ -127,6 +138,16 @@ final readonly class ShareRetriever
             'expiresAt'    => $share->getExpiresAt()->format(DateTimeImmutable::ATOM),
             'extendable'   => !$share->getRevokedAt() instanceof DateTimeImmutable,
         ];
+    }
+
+    /**
+     * 2.5.0 (FR-YC-096): whether a share that can still be read holds a stored ciphertext the reveal page cannot open
+     * (neither a valid v1 envelope nor a legacy bare box). An unreadable share (revoked, expired, consumed, its
+     * ciphertext blanked) is never reported damaged: it answers its own state.
+     */
+    public function isDamaged(SecureShare $share): bool
+    {
+        return $this->resolveAvailability($share) === 'active' && !ShareEnvelopeV1::isRevealable($share->getCiphertext());
     }
 
     /**

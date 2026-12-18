@@ -60,7 +60,7 @@ final class ShareRetrieverConsumedEventTest extends TestCase
         $result = (new ShareRetriever($this->repository(maxReads: 1)))->consume(self::ID);
 
         self::assertSame('ok', $result['status']);
-        self::assertSame('{"v":1,"mode":"key","box":"x"}', $result['ciphertext']);
+        self::assertSame('{"v":1,"mode":"key","box":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}', $result['ciphertext']);
     }
 
     public function testAThrowingListenerIsLoggedAndTheReaderStillGetsTheSecret(): void
@@ -75,7 +75,7 @@ final class ShareRetrieverConsumedEventTest extends TestCase
         $result = $retriever->consume(self::ID);
 
         self::assertSame('ok', $result['status']);
-        self::assertSame('{"v":1,"mode":"key","box":"x"}', $result['ciphertext']);
+        self::assertSame('{"v":1,"mode":"key","box":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}', $result['ciphertext']);
         self::assertNotSame([], $logger->records);
         $encoded = json_encode($logger->records, JSON_THROW_ON_ERROR);
         self::assertStringContainsString(self::ID, $encoded);
@@ -116,7 +116,7 @@ final class ShareRetrieverConsumedEventTest extends TestCase
     {
         $share = new SecureShare(self::ID, new TestUser('creator-1'));
         $share
-            ->setCiphertext('{"v":1,"mode":"key","box":"x"}')
+            ->setCiphertext('{"v":1,"mode":"key","box":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}')
             ->setExpiresAt(new DateTimeImmutable('2099-01-01 00:00:00'))
             ->setMaxReads($maxReads);
 

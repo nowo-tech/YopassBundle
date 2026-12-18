@@ -7,6 +7,7 @@ namespace Nowo\YopassBundle\Service;
 use DateTimeImmutable;
 use Nowo\YopassBundle\Doctrine\HostCreatorReference;
 use Nowo\YopassBundle\Entity\SecureShare;
+use Nowo\YopassBundle\Event\ShareClientOrigin;
 use Nowo\YopassBundle\Event\ShareRevokedEvent;
 use Nowo\YopassBundle\Event\YopassEvents;
 use Nowo\YopassBundle\Repository\RevokingShareRepositoryInterface;
@@ -45,10 +46,11 @@ final readonly class ShareRevoker
      * both return true and dispatch the event (see docs/CONCURRENCY.md, residual risks).
      *
      * @param string|null $revokedById 2.1.0: the acting user's id when no security user is known (id-based commands)
+     * @param ShareClientOrigin|null $origin 2.5.0: the client API origin, handed to the event
      *
      * @return bool whether this call revoked the share (2.1.1; before, nothing was returned)
      */
-    public function revoke(SecureShare $share, ?UserInterface $revokedBy = null, ?string $revokedById = null): bool
+    public function revoke(SecureShare $share, ?UserInterface $revokedBy = null, ?string $revokedById = null, ?ShareClientOrigin $origin = null): bool
     {
         if ($this->shareRepository instanceof RevokingShareRepositoryInterface) {
             // @igor-ignore - Service coordinates I/O or request-scoped work; not unsafe worker singleton state.
@@ -66,7 +68,7 @@ final readonly class ShareRevoker
             $this->shareRepository->flush();
         }
 
-        $this->eventDispatcher?->dispatch(ShareRevokedEvent::fromShare($share, $revokedBy, $this->hostCreators?->forHost($share->getCreator()), $revokedById), YopassEvents::SHARE_REVOKED);
+        $this->eventDispatcher?->dispatch(ShareRevokedEvent::fromShare($share, $revokedBy, $this->hostCreators?->forHost($share->getCreator()), $revokedById, $origin), YopassEvents::SHARE_REVOKED);
 
         return true;
     }

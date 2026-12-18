@@ -63,6 +63,10 @@ final class SecretMaterialSourceScanTest extends TestCase
         'Doctrine/HostCommitEventRelay.php',
         // 2.3 (REQ-RUNTIME-004): warns with the exception class of an unreadable settings store only: no setting value, no share data.
         'Settings/InstanceSettingsYopassConfigProvider.php',
+        // 2.5.0: the key name of a dropped audience extra key (never its value), no share data.
+        'ClientApi/YopassClientShareRows.php',
+        // 2.5.0: the share id and context key of a list row left out by the context policy; never a body or ciphertext.
+        'ClientApi/YopassClientApiController.php',
         // TreeBuilder ->info() node descriptions, not a logger.
         'DependencyInjection/Configuration.php',
     ];

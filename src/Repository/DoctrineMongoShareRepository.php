@@ -11,6 +11,7 @@ use Doctrine\Persistence\ManagerRegistry;
 use MongoDB\BSON\ObjectId;
 use MongoDB\BSON\UTCDateTime;
 use MongoDB\DeleteResult;
+use MongoDB\UpdateResult;
 use Nowo\YopassBundle\Creator\CreatorId;
 use Nowo\YopassBundle\Creator\CreatorReferenceResolverInterface;
 use Nowo\YopassBundle\Doctrine\YopassDocumentManager;
@@ -26,7 +27,7 @@ use function preg_match;
 /**
  * Doctrine MongoDB ODM implementation for MongoDB deployments.
  */
-final readonly class DoctrineMongoShareRepository implements ShareRepositoryInterface, CreatorIdShareRepositoryInterface
+final readonly class DoctrineMongoShareRepository implements ShareRepositoryInterface, CreatorIdShareRepositoryInterface, CiphertextBlankingShareRepositoryInterface
 {
     use ResolvesDocumentManagerTrait;
 
@@ -92,7 +93,38 @@ final readonly class DoctrineMongoShareRepository implements ShareRepositoryInte
             ->getQuery()
             ->execute();
 
-        return $document instanceof SecureShareDocument ? $this->toEntity($document) : null;
+        if (!$document instanceof SecureShareDocument) {
+            return null;
+        }
+        $share = $this->toEntity($document);
+        if ($share->getReadsLeft() <= 0) {
+            // 2.5.0 (Q-YC-14): the last read blanks the stored ciphertext (a second conditional write right after the
+            // read; no read can match the share any more). The share returned still holds it for this reader.
+            $this->dm()->createQueryBuilder(SecureShareDocument::class)
+                ->updateOne()
+                ->field('_id')->equals($id)
+                ->field('readsLeft')->lte(0)
+                ->field('ciphertext')->set('')
+                ->getQuery()
+                ->execute();
+        }
+
+        return $share;
+    }
+
+    /**
+     * 2.5.0 (Q-YC-14): blanks the ciphertext of every expired, revoked or consumed share in one update.
+     */
+    public function blankUnreadable(DateTimeImmutable $now): int
+    {
+        $builder = $this->dm()->createQueryBuilder(SecureShareDocument::class)->updateMany();
+        $builder->field('ciphertext')->notEqual('');
+        $builder->addOr($builder->expr()->field('revokedAt')->notEqual(null));
+        $builder->addOr($builder->expr()->field('expiresAt')->lte($now));
+        $builder->addOr($builder->expr()->field('readsLeft')->lte(0));
+        $result = $builder->field('ciphertext')->set('')->getQuery()->execute();
+
+        return $result instanceof UpdateResult ? $result->getModifiedCount() : 0;
     }
 
     /**

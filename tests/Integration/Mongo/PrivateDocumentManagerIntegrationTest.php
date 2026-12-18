@@ -14,6 +14,8 @@ use Doctrine\Persistence\ManagerRegistry;
 use LogicException;
 use MongoDB\Client;
 use MongoDB\Collection;
+use Nowo\YopassBundle\ClientApi\Idempotency\DoctrineMongoClientIdempotencyStore;
+use Nowo\YopassBundle\ClientApi\Idempotency\YopassIdempotencyKeyTakenException;
 use Nowo\YopassBundle\Creator\CreatorClassPolicy;
 use Nowo\YopassBundle\Creator\DoctrineCreatorReferenceResolver;
 use Nowo\YopassBundle\Doctrine\HostCreatorReference;
@@ -23,6 +25,7 @@ use Nowo\YopassBundle\Doctrine\YopassEntityManagerBoundarySubscriber;
 use Nowo\YopassBundle\Doctrine\YopassPrivateDocumentManager;
 use Nowo\YopassBundle\Document\SecureShareDocument;
 use Nowo\YopassBundle\Dto\ShareCreateData;
+use Nowo\YopassBundle\Entity\ClientIdempotencyRecord;
 use Nowo\YopassBundle\Entity\SecureShare;
 use Nowo\YopassBundle\Event\ShareCreatedEvent;
 use Nowo\YopassBundle\Event\YopassEvents;
@@ -55,6 +58,7 @@ use function is_dir;
 use function is_string;
 use function mkdir;
 use function random_bytes;
+use function str_repeat;
 use function sys_get_temp_dir;
 
 /**
@@ -129,6 +133,65 @@ final class PrivateDocumentManagerIntegrationTest extends TestCase
         // The application flushes its own change itself.
         $this->host->flush();
         self::assertSame(1, $this->collection('yopass_test_users')->countDocuments(['_id' => 'user-pending-host']));
+    }
+
+    /**
+     * 2.5.0 (FR-YC-065, FR-YC-066): the MongoDB idempotency store keeps one record per token and key.
+     */
+    public function testTheClientIdempotencyStoreClaimsFindsCompletesAndRemoves(): void
+    {
+        $store  = new DoctrineMongoClientIdempotencyStore($this->own, 'yopass_client_idempotency');
+        $old    = new DateTimeImmutable('2026-01-01 10:00:00');
+        $record = static fn (string $token, string $key, string $user, int $status, DateTimeImmutable $at): ClientIdempotencyRecord => new ClientIdempotencyRecord($token, $key, $user, str_repeat('a', 64), 'create', 'share-1', $status, $at);
+
+        $store->claim($record('tok-1', 'key-a', 'ann', 0, $old));
+        $store->claim($record('tok-1', 'key-b', 'ann', 201, new DateTimeImmutable()));
+        $store->claim($record('tok-2', 'key-a', 'bob', 201, $old));
+        try {
+            $store->claim($record('tok-1', 'key-a', 'ann', 201, $old));
+            self::fail('a taken key is refused');
+        } catch (YopassIdempotencyKeyTakenException $taken) {
+            self::assertNotNull($taken->getPrevious());
+        }
+
+        $found = $store->find('tok-1', 'key-a');
+        self::assertInstanceOf(ClientIdempotencyRecord::class, $found);
+        self::assertSame(['ann', 'create', 'share-1', 0], [$found->getUserId(), $found->getRoute(), $found->getShareId(), $found->getStatus()]);
+        self::assertEquals($old, $found->getCreatedAt());
+        self::assertNull($store->find('tok-1', 'key-z'));
+        $this->collection('yopass_client_idempotency')->insertOne(['_id' => DoctrineMongoClientIdempotencyStore::id('tok-3', 'key-a'), 'token_id' => 'tok-3', 'idempotency_key' => 'key-a']);
+        self::assertNull($store->find('tok-3', 'key-a'), 'a record without a date is never replayed');
+
+        $store->complete('tok-1', 'key-a', 201);
+        self::assertSame(201, $store->find('tok-1', 'key-a')?->getStatus());
+        self::assertSame(1, $store->removeOlderThan(new DateTimeImmutable('2026-06-01'), 'tok-1'));
+        self::assertSame(1, $store->removeOlderThan(new DateTimeImmutable('2026-06-01')));
+        $store->release('tok-1', 'key-b');
+        self::assertNull($store->find('tok-1', 'key-b'));
+        $store->claim($record('tok-4', 'key-a', 'carol', 201, $old));
+        self::assertSame(1, $store->removeAllOfUser('carol'));
+    }
+
+    /**
+     * 2.5.0 (Q-YC-14): the last read and the purge blank the stored ciphertext.
+     */
+    public function testTheLastReadAndThePurgeBlankTheCiphertext(): void
+    {
+        $once    = $this->newShare('00000000-0000-4000-8000-0000000000f1')->setMaxReads(1);
+        $expired = $this->newShare('00000000-0000-4000-8000-0000000000f2')->setExpiresAt(new DateTimeImmutable('-1 hour'));
+        $active  = $this->newShare('00000000-0000-4000-8000-0000000000f3');
+        foreach ([$once, $expired, $active] as $share) {
+            $this->repository->persist($share);
+        }
+        $this->repository->flush();
+
+        self::assertSame('cipher', $this->repository->consumeReadIfAvailable($once->getId())?->getCiphertext(), 'the last reader still gets the text');
+        self::assertSame('', $this->collection('yopass_secure_shares')->findOne(['_id' => $once->getId()])['ciphertext'] ?? null);
+
+        self::assertSame(1, $this->repository->blankUnreadable(new DateTimeImmutable()));
+        self::assertSame('', $this->collection('yopass_secure_shares')->findOne(['_id' => $expired->getId()])['ciphertext'] ?? null);
+        self::assertSame('cipher', $this->collection('yopass_secure_shares')->findOne(['_id' => $active->getId()])['ciphertext'] ?? null);
+        self::assertSame(0, $this->repository->blankUnreadable(new DateTimeImmutable()));
     }
 
     public function testRelationMappedCreatorIsStoredAndFoundThroughThePrivateManager(): void

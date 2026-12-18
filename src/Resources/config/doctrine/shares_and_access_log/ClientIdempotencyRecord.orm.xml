@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    XML mapping of ClientIdempotencyRecord (2.5.0, client API Idempotency-Key records), used with
+    nowo_yopass.database.mapping: xml. Same table and columns as the attribute mapping. SecureShareMetadataListener
+    applies the table name (<table_prefix>_client_idempotency), the index names and the binary collation.
+-->
+<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd">
+    <entity name="Nowo\YopassBundle\Entity\ClientIdempotencyRecord" table="yopass_client_idempotency">
+        <indexes>
+            <index name="yopass_client_idempotency_created_at_idx" columns="created_at"/>
+            <index name="yopass_client_idempotency_user_idx" columns="user_id"/>
+        </indexes>
+        <id name="tokenId" column="token_id" type="string" length="128"/>
+        <id name="idempotencyKey" column="idempotency_key" type="string" length="128"/>
+        <field name="userId" column="user_id" type="string" length="128"/>
+        <field name="bodyHash" column="body_hash" type="string" length="64">
+            <options>
+                <option name="fixed">true</option>
+            </options>
+        </field>
+        <field name="route" column="route" type="string" length="16"/>
+        <field name="shareId" column="share_id" type="string" length="36" nullable="true"/>
+        <field name="status" column="status" type="smallint"/>
+        <field name="createdAt" column="created_at" type="datetime_immutable"/>
+    </entity>
+</doctrine-mapping>

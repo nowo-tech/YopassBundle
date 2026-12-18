@@ -7,9 +7,11 @@ namespace Nowo\YopassBundle\Doctrine;
 use Doctrine\DBAL\Platforms\SQLServerPlatform;
 use Doctrine\ORM\Event\LoadClassMetadataEventArgs;
 use Doctrine\ORM\Mapping\ClassMetadata;
+use Doctrine\ORM\Mapping\FieldMapping;
 use LogicException;
 use Nowo\YopassBundle\Creator\CreatorId;
 use Nowo\YopassBundle\Creator\CreatorMapping;
+use Nowo\YopassBundle\Entity\ClientIdempotencyRecord;
 use Nowo\YopassBundle\Entity\SecureShare;
 use Nowo\YopassBundle\Entity\ShareAccessLog;
 use Psr\Log\LoggerInterface;
@@ -36,6 +38,7 @@ final readonly class SecureShareMetadataListener
         private ?string $accessLogTableName = null,
         private string $userMapping = CreatorMapping::RELATION,
         private ?LoggerInterface $logger = null,
+        private ?string $idempotencyTableName = null,
     ) {
     }
 
@@ -52,6 +55,12 @@ final readonly class SecureShareMetadataListener
             $indexes                            = $metadata->table['indexes'] ?? [];
             $indexes[$table . '_share_ref_idx'] = ['columns' => ['share_ref']];
             $metadata->setPrimaryTable(array_merge($metadata->table, ['name' => $table, 'indexes' => $indexes]));
+
+            return;
+        }
+
+        if ($metadata->getName() === ClientIdempotencyRecord::class) {
+            $this->mapIdempotencyRecord($metadata, $this->binaryCollation($args));
 
             return;
         }
@@ -111,6 +120,33 @@ final readonly class SecureShareMetadataListener
         $indexes                                    = $metadata->table['indexes'] ?? [];
         $indexes[$this->tableName . '_creator_idx'] = ['columns' => [$column]];
         $metadata->table['indexes']                 = $indexes;
+    }
+
+    /**
+     * 2.5.0: the client API idempotency table follows `table_prefix` (`<prefix>_client_idempotency`), its indexes are
+     * named after it, and the token id, key and person columns compare byte for byte (keys differing only in case are
+     * two keys).
+     *
+     * @param ClassMetadata<object> $metadata
+     * @param array<string, string> $columnOptions
+     */
+    private function mapIdempotencyRecord(ClassMetadata $metadata, array $columnOptions): void
+    {
+        $table = $this->idempotencyTableName ?? $metadata->getTableName();
+        $metadata->setPrimaryTable(array_merge($metadata->table, ['name' => $table, 'indexes' => [
+            $table . '_created_at_idx' => ['columns' => ['created_at']],
+            $table . '_user_idx'       => ['columns' => ['user_id']],
+        ]]));
+        if ($columnOptions === []) {
+            return;
+        }
+
+        foreach (['tokenId', 'idempotencyKey', 'userId'] as $field) {
+            $mapping = $metadata->fieldMappings[$field] ?? null;
+            if ($mapping instanceof FieldMapping) {
+                $mapping->options = array_merge($mapping->options ?? [], $columnOptions);
+            }
+        }
     }
 
     /**

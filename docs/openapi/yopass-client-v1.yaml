@@ -1,0 +1,418 @@
+openapi: 3.1.0
+info:
+  title: Yopass client API
+  version: '1'
+  description: |
+    Stateless bearer API for device clients (desktop, extension, mobile) of a host that installs nowo-tech/yopass-bundle
+    (2.5.0+). The server never sees a secret, a key or a password: the client encrypts locally and sends the envelope of
+    docs/PAYLOAD.md. Every path is relative to `<client_api.prefix>/yopass/v1` (default `/api/yopass/v1`). The API
+    exists only when the host configures `nowo_yopass.client_api.principal_resolver`. Narrative: docs/API.md.
+servers:
+  - url: /api/yopass/v1
+security:
+  - bearer: []
+paths:
+  /options:
+    get:
+      operationId: options
+      summary: What this token may do in this context, and the create options
+      parameters:
+        - $ref: '#/components/parameters/Context'
+      responses:
+        '200':
+          description: The options
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Options'
+        default:
+          $ref: '#/components/responses/Error'
+  /shares:
+    get:
+      operationId: shares_list
+      summary: The person's shares in this context, newest first, every state
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: state
+          in: query
+          schema: { type: string, enum: [any, active, inactive], default: any }
+        - name: audience
+          in: query
+          description: One of the `/options` `audience_choices[].value`.
+          schema: { type: string }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShareList'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: shares_create
+      summary: Store an envelope encrypted by the client
+      parameters:
+        - $ref: '#/components/parameters/Context'
+        - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateShare'
+      responses:
+        '201':
+          description: Created, or the replay of the same key and body (`Idempotent-Replayed` header)
+          headers:
+            Location:
+              schema: { type: string }
+            Idempotent-Replayed:
+              schema: { type: string, enum: ['true'] }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShareRow'
+        default:
+          $ref: '#/components/responses/Error'
+  /shares/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/Context'
+    get:
+      operationId: shares_show
+      summary: One share (404 for any share the token may not see)
+      responses:
+        '200':
+          description: The share
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShareRow'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: shares_delete
+      summary: Delete a share (when the row's `actions.delete` is true)
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '204':
+          description: Deleted
+        default:
+          $ref: '#/components/responses/Error'
+  /shares/{id}/extend:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/Context'
+    post:
+      operationId: shares_extend
+      summary: Extend the expiry (from now) and/or raise the reads
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExtendShare'
+      responses:
+        '200':
+          description: The extended share
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShareRow'
+        default:
+          $ref: '#/components/responses/Error'
+  /shares/{id}/revoke:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/Context'
+    post:
+      operationId: shares_revoke
+      summary: Revoke a share (idempotent; the stored ciphertext is blanked)
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false }
+      responses:
+        '200':
+          description: The revoked share
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShareRow'
+        default:
+          $ref: '#/components/responses/Error'
+  /logout:
+    post:
+      operationId: logout
+      summary: Revoke the presented token at the host (204 for any token, valid or not)
+      responses:
+        '204':
+          description: Done (or nothing to do)
+        default:
+          $ref: '#/components/responses/Error'
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      description: The share id (lower-case UUID). Any other value answers 404.
+      schema: { type: string }
+    Context:
+      name: X-Yopass-Context
+      in: header
+      required: false
+      description: The context key (`/options` `contexts[].key`); the header name follows `client_api.context_header`.
+      schema: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$' }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema: { type: string, pattern: '^[A-Za-z0-9_-]{16,128}$' }
+    IdempotencyKeyRequired:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, pattern: '^[A-Za-z0-9_-]{16,128}$' }
+  responses:
+    Error:
+      description: |
+        A refusal, always the JSON envelope. 401 carries `WWW-Authenticate: Bearer`; 403 insufficient_scope carries
+        `WWW-Authenticate: Bearer error="insufficient_scope"`; 405 carries `Allow`; 409 conflict and 429 carry
+        `Retry-After` (seconds). Every answer carries `X-Request-Id`.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    ErrorCode:
+      type: string
+      enum:
+        - invalid_json
+        - invalid_context
+        - context_required
+        - invalid_field
+        - idempotency_key_required
+        - idempotency_key_invalid
+        - invalid_token
+        - insufficient_scope
+        - context_forbidden
+        - module_forbidden
+        - feature_forbidden
+        - not_found
+        - method_not_allowed
+        - conflict
+        - conflict_committed
+        - share_revoked
+        - not_extended
+        - payload_too_large
+        - unsupported_media_type
+        - forbidden_field
+        - invalid_payload
+        - idempotency_key_reused
+        - rate_limited
+    Error:
+      type: object
+      required: [ok, error, request_id]
+      properties:
+        ok: { type: boolean, const: false }
+        error: { $ref: '#/components/schemas/ErrorCode' }
+        request_id: { type: string }
+        field: { type: string, description: 'The member or parameter at fault (never its value).' }
+        reason: { type: string }
+        code: { type: string, enum: [CONFLICT_001, CONFLICT_002] }
+        message: { type: string, description: 'module_forbidden only: the host message.' }
+        module: { type: string, description: 'module_forbidden only.' }
+    CreateShare:
+      type: object
+      additionalProperties: false
+      required: [payload]
+      properties:
+        payload:
+          type: string
+          description: The canonical envelope string of docs/PAYLOAD.md (`{"v":1,"mode":"key"|"password",["salt":…,]"box":…}`).
+        expiry: { type: string, description: 'One of `/options` `expiry_options[].id`; default `default_expiry`.' }
+        max_reads: { type: integer, description: 'One of `/options` `max_reads_options`; default `default_max_reads`.' }
+        audience: { type: string, description: 'One of `/options` `audience_choices[].value`.' }
+    ExtendShare:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        expiry: { type: string }
+        max_reads: { type: integer }
+    Audience:
+      type: object
+      required: [value, label, kind]
+      properties:
+        value: { type: string }
+        label: { type: string }
+        kind: { type: string }
+      additionalProperties: true
+    ShareRow:
+      type: object
+      required: [id, created_at, expires_at, revoked_at, max_reads, reads_left, state, shared_with, creator, public_path, url, actions]
+      additionalProperties: false
+      properties:
+        id: { type: string }
+        created_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        revoked_at: { type: [string, 'null'], format: date-time }
+        max_reads: { type: integer }
+        reads_left: { type: integer }
+        state: { type: string, enum: [active, expired, consumed, revoked] }
+        shared_with:
+          oneOf:
+            - $ref: '#/components/schemas/Audience'
+            - type: 'null'
+        creator:
+          type: object
+          required: [id, name, is_me]
+          properties:
+            id: { type: [string, 'null'] }
+            name: { type: [string, 'null'] }
+            is_me: { type: boolean }
+        public_path:
+          type: string
+          description: '`<host prefix>/<id>`: plain segments, no query or fragment, last segment the lower-case id.'
+        url:
+          type: string
+          description: 'The request origin followed by `public_path`. The client appends `#decrypt_key=<key>` (key mode).'
+        actions:
+          type: object
+          required: [extend, revoke, delete]
+          properties:
+            extend:
+              oneOf:
+                - type: boolean
+                  const: false
+                - type: object
+                  required: [expiry_options, max_reads_options]
+                  properties:
+                    expiry_options: { type: array, items: { type: string } }
+                    max_reads_options: { type: array, items: { type: integer } }
+            revoke: { type: boolean }
+            delete: { type: boolean, description: 'True: an immediate DELETE with the same token and context answers 204.' }
+    ShareList:
+      type: object
+      required: [items, page, last_page, total, page_size]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/ShareRow' } }
+        page: { type: integer }
+        last_page: { type: integer }
+        total: { type: integer, description: 'Upper bound (counted before the context filter).' }
+        page_size: { type: integer }
+    Options:
+      type: object
+      required:
+        - api_version
+        - context
+        - contexts
+        - scopes
+        - can_list
+        - can_create
+        - can_extend
+        - can_revoke
+        - can_delete
+        - modes
+        - default_mode
+        - allow_custom_password
+        - min_password_length
+        - allow_embed_in_url
+        - default_embed_in_url
+        - show_remember_notice
+        - expiry_options
+        - default_expiry
+        - max_reads_options
+        - default_max_reads
+        - audience_choices
+        - default_audience
+        - max_payload_bytes
+        - max_secret_chars
+        - min_box_bytes
+        - envelope_version
+        - key_fragment_param
+        - page_size
+        - server_logout
+        - idempotency
+        - limits
+      properties:
+        api_version: { type: integer, const: 1 }
+        context: { type: [string, 'null'] }
+        contexts:
+          type: array
+          items:
+            type: object
+            required: [key, label]
+            properties:
+              key: { type: string }
+              label: { type: string }
+        scopes:
+          type: object
+          required: [read, write]
+          properties:
+            read: { type: boolean }
+            write: { type: boolean }
+        can_list: { type: boolean }
+        can_create: { type: boolean }
+        can_extend: { type: boolean }
+        can_revoke: { type: boolean }
+        can_delete: { type: boolean }
+        modes: { type: array, items: { type: string, enum: [key, password] } }
+        default_mode: { type: string, enum: [key, password] }
+        allow_custom_password: { type: boolean }
+        min_password_length: { type: integer }
+        allow_embed_in_url: { type: boolean }
+        default_embed_in_url: { type: boolean }
+        show_remember_notice: { type: boolean }
+        expiry_options:
+          type: array
+          items:
+            type: object
+            required: [id, seconds, label]
+            properties:
+              id: { type: string }
+              seconds: { type: integer }
+              label: { type: string }
+        default_expiry: { type: string }
+        max_reads_options: { type: array, items: { type: integer } }
+        default_max_reads: { type: integer }
+        audience_choices: { type: array, items: { $ref: '#/components/schemas/Audience' } }
+        default_audience: { type: [string, 'null'] }
+        max_payload_bytes: { type: integer, description: 'The only size limit the server enforces (canonical envelope bytes).' }
+        max_secret_chars: { type: integer, description: 'Client-side only: code points of the trimmed text. Not enforced by the server.' }
+        min_box_bytes: { type: integer }
+        envelope_version: { type: integer, const: 1 }
+        key_fragment_param: { type: string, const: decrypt_key }
+        page_size: { type: integer }
+        server_logout: { type: boolean }
+        idempotency:
+          type: object
+          required: [create, other_writes, ttl_seconds]
+          properties:
+            create: { type: string, const: required }
+            other_writes: { type: string, const: optional }
+            ttl_seconds: { type: integer }
+        limits:
+          type: object
+          required: [per_ip_per_minute, per_token_per_minute, writes_per_token_per_minute, creates_per_person_per_minute, logout_per_token_per_minute]
+          properties:
+            per_ip_per_minute: { type: integer }
+            per_token_per_minute: { type: integer }
+            writes_per_token_per_minute: { type: integer }
+            creates_per_person_per_minute: { type: integer }
+            logout_per_token_per_minute: { type: integer }

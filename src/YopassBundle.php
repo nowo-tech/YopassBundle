@@ -6,6 +6,7 @@ namespace Nowo\YopassBundle;
 
 use Nowo\YopassBundle\DependencyInjection\Compiler\AccessCheckerAliasPass;
 use Nowo\YopassBundle\DependencyInjection\Compiler\AccessLogMappingPass;
+use Nowo\YopassBundle\DependencyInjection\Compiler\ClientApiPortsPass;
 use Nowo\YopassBundle\DependencyInjection\Compiler\CsrfProtectionPass;
 use Nowo\YopassBundle\DependencyInjection\Compiler\FileHandlerPass;
 use Nowo\YopassBundle\DependencyInjection\Compiler\ManageWebUiSecurityPass;
@@ -40,6 +41,7 @@ final class YopassBundle extends Bundle
         $container->addCompilerPass(new PublicRateLimitCachePass());
         $container->addCompilerPass(new AccessLogMappingPass());
         $container->addCompilerPass(new AccessCheckerAliasPass());
+        $container->addCompilerPass(new ClientApiPortsPass());
         // 1.20.0: the private entity manager's rollback middleware only on its own connection, before DoctrineBundle's
         // middleware pass.
         $container->addCompilerPass(new PrivateEntityManagerPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, 10);

@@ -55,6 +55,7 @@ yopass:
         file_too_large: O ficheiro excede o limite de 512 KB.
         password: Introduza uma palavra-passe de desencriptação.
         password_whitespace: 'A palavra-passe não pode começar nem terminar com um espaço. Remova os espaços e tente novamente.'
+        password_too_short: 'A palavra-passe deve ter pelo menos %min% caracteres.'
         invalid_ciphertext: O conteúdo encriptado enviado não é válido.
         file_not_enabled: A partilha de ficheiros não está ativada.
         create: Não foi possível criar o segredo.
@@ -153,6 +154,7 @@ yopass:
         e2e_notice: A desencriptação ocorre no seu navegador; apenas a carga encriptada é obtida do servidor.
         reveal: Revelar segredo
         unavailable: Esta ligação já não está disponível (expirada, revogada ou consumida).
+        damaged: 'Este link está danificado e não pode ser revelado. Nenhuma leitura foi gasta; peça um novo link ao remetente.'
         password_field: Palavra-passe de desencriptação
         key_required: Introduza a chave de desencriptação.
         password_required: Introduza a palavra-passe de desencriptação.

@@ -159,7 +159,7 @@ final class CustomDriverAccessLogIntegrationTest extends TestCase
     private function share(string $id, object $creator): SecureShare
     {
         $share = new SecureShare($id, $creator);
-        $share->setCiphertext('cipher')->setExpiresAt(new DateTimeImmutable('+1 day'))->setMaxReads(3);
+        $share->setCiphertext('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')->setExpiresAt(new DateTimeImmutable('+1 day'))->setMaxReads(3);
 
         return $share;
     }

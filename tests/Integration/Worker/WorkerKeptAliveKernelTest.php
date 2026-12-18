@@ -186,7 +186,7 @@ final class WorkerKeptAliveKernelTest extends TestCase
     private function data(): ShareCreateData
     {
         $data             = new ShareCreateData();
-        $data->ciphertext = 'cipher';
+        $data->ciphertext = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
         $data->maxReads   = 1;
 
         return $data;

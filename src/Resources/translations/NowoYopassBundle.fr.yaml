@@ -55,6 +55,7 @@ yopass:
         file_too_large: Le fichier dépasse la limite de 512 Ko.
         password: Saisissez un mot de passe de déchiffrement.
         password_whitespace: 'Le mot de passe ne peut pas commencer ni se terminer par une espace. Supprimez les espaces et réessayez.'
+        password_too_short: 'Le mot de passe doit contenir au moins %min% caractères.'
         invalid_ciphertext: Le contenu chiffré soumis n'est pas valide.
         file_not_enabled: Les partages de fichiers ne sont pas activés.
         create: Impossible de créer le partage.
@@ -153,6 +154,7 @@ yopass:
         e2e_notice: Le déchiffrement se fait dans votre navigateur ; seule la charge chiffrée est récupérée du serveur.
         reveal: Révéler le secret
         unavailable: Ce lien n'est plus disponible (expiré, révoqué ou consommé).
+        damaged: 'Ce lien est endommagé et ne peut pas être révélé. Aucune lecture n''a été utilisée ; demandez un nouveau lien à l''expéditeur.'
         password_field: Mot de passe de déchiffrement
         key_required: Saisissez la clé de déchiffrement.
         password_required: Saisissez le mot de passe de déchiffrement.

@@ -707,6 +707,19 @@ An empty field keeps the configured value. A stored value replaces `shares.list_
 | `accepted_user_classes` | list | `[]` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
 | `access_log.enabled` | bool | `true` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
 | `access_log.repository` | string | - | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
+| `client_api.audience_policy` | string | - | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `client_api.context_header` | string | `X-Yopass-Context` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `client_api.context_policy` | string | - | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
+| `client_api.idempotency_ttl` | string | `24 hours` | no | yes | resource limit / timeout / rate limit / batch size |
+| `client_api.limits.creates_per_person_per_minute` | int | `10` | no | yes | resource limit / timeout / rate limit / batch size |
+| `client_api.limits.logout_per_token_per_minute` | int | `10` | no | yes | resource limit / timeout / rate limit / batch size |
+| `client_api.limits.per_ip_per_minute` | int | `300` | no | yes | resource limit / timeout / rate limit / batch size |
+| `client_api.limits.per_token_per_minute` | int | `60` | no | yes | resource limit / timeout / rate limit / batch size |
+| `client_api.limits.writes_per_token_per_minute` | int | `30` | no | yes | resource limit / timeout / rate limit / batch size |
+| `client_api.module_name` | string | `yopass` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `client_api.prefix` | string | `/api` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `client_api.principal_resolver` | string | - | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
+| `client_api.token_revoker` | string | - | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
 | `conflict_response.commit_tracking` | enum | `bundle` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
 | `conflict_response.retry_after` | int | - | no | yes | resource limit / timeout / rate limit / batch size |
 | `conflict_response.status` | int | - | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
@@ -751,6 +764,7 @@ An empty field keeps the configured value. A stored value replaces `shares.list_
 | `routes.public_show.path` | string | `/share/{id}` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
 | `routes.revoke.name` | string | `nowo_yopass_revoke` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
 | `routes.revoke.path` | string | `/tools/yopass/{id}/revoke` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `runtime_settings.source` | enum | `config` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
 | `security.access_checker` | string | - | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
 | `security.access_roles` | list | `["ROLE_ADMIN"]` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
 | `security.allow_unauthenticated` | bool | `false` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
@@ -771,6 +785,7 @@ An empty field keeps the configured value. A stored value replaces `shares.list_
 | `sharing.allow_embed_in_url` | bool | `true` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
 | `sharing.default_embed_in_url` | bool | `false` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
 | `sharing.default_encryption` | enum | `auto` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
+| `sharing.min_password_length` | int | `8` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
 | `sharing.show_remember_notice` | bool | `true` | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
 | `table_prefix` | string | `yopass_` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
 | `user_class` | string | - | no | yes | security control (access, tenancy, encryption, data integrity or deletion) |
@@ -786,7 +801,6 @@ An empty field keeps the configured value. A stored value replaces `shares.list_
 | `web_ui.templates.created` | string | - | no | yes | UI value kept env-only for now (owner question) |
 | `web_ui.templates.manage` | string | - | no | yes | UI value kept env-only for now (owner question) |
 | `web_ui.templates.public` | string | - | no | yes | UI value kept env-only for now (owner question) |
-| `runtime_settings.source` | enum | `config` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
 
 ### Serving it from the database
 

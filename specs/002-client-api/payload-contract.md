@@ -172,7 +172,8 @@ key-ascii's key and nonce, envelope 699 997 bytes ≤ 700 000 (accepted); `size-
 envelope 700 001 bytes (`413 payload_too_large`). Both exceed the default `max_secret_chars` (524 288): they test the
 server's byte limit, not the client's character limit.
 
-**`max_secret_chars` does not bound the envelope.** It counts characters (UTF-16 code units on the web), not bytes:
+**`max_secret_chars` does not bound the envelope.** It counts Unicode code points of the trimmed text (the web's
+`[...text.trim()].length`), not bytes, and the server does not enforce it:
 524 288 characters of 4-byte UTF-8 (or JSON-escaped control characters, 6 bytes each) give an envelope of roughly
 2.8 MB or more. The **only** size limit is `max_payload_bytes` (= `max_ciphertext_bytes`) on the canonical envelope,
 checked by the server (`413 payload_too_large`). A client MUST compute its envelope and compare its byte length with

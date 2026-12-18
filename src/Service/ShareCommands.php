@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace Nowo\YopassBundle\Service;
 
+use Closure;
 use DateTimeImmutable;
+use Nowo\YopassBundle\ClientApi\Idempotency\YopassClientIdempotencyStoreInterface;
 use Nowo\YopassBundle\Creator\CreatorId;
 use Nowo\YopassBundle\Creator\CreatorReferenceResolverInterface;
 use Nowo\YopassBundle\Creator\UnusableCreatorIdException;
 use Nowo\YopassBundle\Dto\ShareCreateData;
 use Nowo\YopassBundle\Entity\SecureShare;
 use Nowo\YopassBundle\Event\ShareBulkDeletedEvent;
+use Nowo\YopassBundle\Event\ShareClientOrigin;
 use Nowo\YopassBundle\Event\YopassEvents;
 use Nowo\YopassBundle\Exception\ShareExtendException;
 use Nowo\YopassBundle\Repository\CreatorIdShareRepositoryInterface;
@@ -50,6 +53,9 @@ final readonly class ShareCommands implements ShareCommandsInterface
      * } $shareOptions `nowo_yopass.shares`
      * @param int $maxCiphertextBytes `nowo_yopass.max_ciphertext_bytes`
      * @param bool $fileSharesEnabled whether `nowo_yopass.file_handler` is configured (file payloads accepted)
+     * @param YopassClientIdempotencyStoreInterface|null $idempotency 2.5.0: the client API's idempotency store, so an
+     *                                                                erasure ({@see self::deleteAllOf()}) also removes
+     *                                                                the person's idempotency rows (FR-YC-072)
      */
     public function __construct(
         private ShareRepositoryInterface $shareRepository,
@@ -65,11 +71,19 @@ final readonly class ShareCommands implements ShareCommandsInterface
         private ?EventDispatcherInterface $eventDispatcher = null,
         private ?CreatorReferenceResolverInterface $creators = null,
         ?ClockInterface $clock = null,
+        private ?YopassClientIdempotencyStoreInterface $idempotency = null,
     ) {
         $this->clock = $clock ?? new Clock();
     }
 
-    public function create(CreatorId $creator, ShareCreateData $data): ShareView
+    /**
+     * 2.5.0 (internal arguments, the interface is unchanged): `$origin` is handed to the share_created event and
+     * `$claim` runs with the new share id as the first statement of the insert's unit of work (the client API's
+     * idempotency claim, FR-YC-065), after the retention purge has committed.
+     *
+     * @param (Closure(string): void)|null $claim
+     */
+    public function create(CreatorId $creator, ShareCreateData $data, ?ShareClientOrigin $origin = null, ?Closure $claim = null): ShareView
     {
         if (trim($data->ciphertext) === '') {
             throw new ShareCommandException(ShareCommandException::INVALID_CIPHERTEXT);
@@ -96,17 +110,20 @@ final readonly class ShareCommands implements ShareCommandsInterface
         // a share that was already stored.
         $this->retentionPurger?->purgeForCreator($creator);
 
-        return $this->view($this->creator->create($creator, $data));
+        return $this->view($this->creator->create($creator, $data, $origin, $claim));
     }
 
-    public function revoke(string $shareId, ?string $actorId = null): ?ShareView
+    /**
+     * 2.5.0: `$origin` (internal argument) is handed to the share_revoked event.
+     */
+    public function revoke(string $shareId, ?string $actorId = null, ?ShareClientOrigin $origin = null): ?ShareView
     {
         $share = $this->load($shareId);
         if (!$share instanceof SecureShare) {
             return null;
         }
 
-        if (!$share->getRevokedAt() instanceof DateTimeImmutable && !$this->revoker->revoke($share, null, $actorId)) {
+        if (!$share->getRevokedAt() instanceof DateTimeImmutable && !$this->revoker->revoke($share, null, $actorId, $origin)) {
             // 2.1.1 (YD1-L1): this call did not write. Another call revoked the share or deleted it in between: read it
             // again, so a share deleted meanwhile answers null (no view, no event) and a revoked one its stored state.
             $share = $this->load($shareId);
@@ -118,21 +135,28 @@ final readonly class ShareCommands implements ShareCommandsInterface
         return $this->view($share);
     }
 
-    public function extend(string $shareId, ?string $expiresIn, ?int $maxReads, ?string $actorId = null): ShareView
+    /**
+     * 2.5.0 (internal arguments): `$origin` is handed to the share_extended event; with `$fromNow` the new expiration is
+     * the option's interval from now (the client API, FR-YC-044).
+     */
+    public function extend(string $shareId, ?string $expiresIn, ?int $maxReads, ?string $actorId = null, ?ShareClientOrigin $origin = null, bool $fromNow = false): ShareView
     {
         $share = $this->load($shareId);
         if (!$share instanceof SecureShare) {
             throw new ShareExtendException('not_found');
         }
 
-        $this->extender->extend($share, $expiresIn, $maxReads, null, $actorId);
+        $this->extender->extend($share, $expiresIn, $maxReads, null, $actorId, $origin, $fromNow);
 
         return $this->view($share);
     }
 
-    public function delete(string $shareId, ?string $actorId = null): bool
+    /**
+     * 2.5.0: `$origin` (internal argument) is handed to the share_deleted event.
+     */
+    public function delete(string $shareId, ?string $actorId = null, ?ShareClientOrigin $origin = null): bool
     {
-        return ShareCriteria::isUsableShareId($shareId) && $this->deleter->deleteById($shareId, $actorId);
+        return ShareCriteria::isUsableShareId($shareId) && $this->deleter->deleteById($shareId, $actorId, $origin);
     }
 
     public function deleteByIds(array $shareIds, ?CreatorId $creator = null, ?string $actorId = null): int
@@ -176,6 +200,9 @@ final readonly class ShareCommands implements ShareCommandsInterface
 
     public function deleteAllOf(CreatorId $creator, ?string $actorId = null): int
     {
+        // 2.5.0 (FR-YC-072): the person's client API idempotency rows go with their shares.
+        $this->idempotency?->removeAllOfUser($creator->getId());
+
         if (!$this->namesCreator($creator)) {
             // 2.1.1 (YD1-L3): an id that cannot name a creator has no shares, as an unknown id.
             return 0;

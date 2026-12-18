@@ -55,6 +55,7 @@ yopass:
         file_too_large: File exceeds the 512 KB limit.
         password: Enter a decryption password.
         password_whitespace: 'The password cannot start or end with a space. Remove the spaces and try again.'
+        password_too_short: 'The password must have at least %min% characters.'
         invalid_ciphertext: The submitted ciphertext is invalid.
         file_not_enabled: File shares are not enabled.
         create: Could not create the share.
@@ -153,6 +154,7 @@ yopass:
         e2e_notice: Decryption happens in your browser; only the encrypted payload is fetched from the server.
         reveal: Reveal secret
         unavailable: This link is no longer available (expired, revoked, or consumed).
+        damaged: 'This link is damaged and cannot be revealed. No read was used; ask the sender for a new link.'
         password_field: Decryption password
         key_required: Enter the decryption key.
         password_required: Enter the decryption password.

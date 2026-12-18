@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use DateTimeInterface;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query;
+use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 use Nowo\TransactionDoctrine\HostFlushProbe;
 use Nowo\YopassBundle\Creator\CreatorId;
@@ -33,7 +34,7 @@ use function preg_match;
 /**
  * Doctrine ORM implementation for PostgreSQL, MySQL, MariaDB, SQLite, SQL Server, Oracle, etc.
  */
-final readonly class DoctrineOrmShareRepository implements ShareRepositoryInterface, MaxReadsRaisingShareRepositoryInterface, ExpirationExtendingShareRepositoryInterface, CreatorIdShareRepositoryInterface, ShareSummaryRepositoryInterface, RevokingShareRepositoryInterface
+final readonly class DoctrineOrmShareRepository implements ShareRepositoryInterface, MaxReadsRaisingShareRepositoryInterface, ExpirationExtendingShareRepositoryInterface, CreatorIdShareRepositoryInterface, ShareSummaryRepositoryInterface, RevokingShareRepositoryInterface, CiphertextBlankingShareRepositoryInterface
 {
     use ResolvesEntityManagerTrait;
 
@@ -105,7 +106,21 @@ final readonly class DoctrineOrmShareRepository implements ShareRepositoryInterf
             return null;
         }
 
-        return $this->find($id);
+        $share = $this->find($id);
+        if ($share instanceof SecureShare && $share->getReadsLeft() <= 0) {
+            // 2.5.0 (Q-YC-14): the last read blanks the stored ciphertext in the same unit of work (the row is locked by
+            // the read above inside the bundle's write unit). The share returned still holds it for this reader.
+            $this->execute($this->em()->createQueryBuilder()
+                ->update(SecureShare::class, 's')
+                ->set('s.ciphertext', ':blank')
+                ->where('s.id = :id')
+                ->andWhere('s.readsLeft <= 0')
+                ->setParameter('blank', '')
+                ->setParameter('id', $id)
+                ->getQuery());
+        }
+
+        return $share;
     }
 
     /**
@@ -173,9 +188,12 @@ final readonly class DoctrineOrmShareRepository implements ShareRepositoryInterf
             ->update(SecureShare::class, 's')
             ->set('s.revokedAt', ':now')
             ->set('s.readsLeft', '0')
+            // 2.5.0 (Q-YC-14): nothing can read a revoked share any more, so its ciphertext goes in the same write.
+            ->set('s.ciphertext', ':blank')
             ->where('s.id = :id')
             ->andWhere('s.revokedAt IS NULL')
             ->setParameter('now', $this->now())
+            ->setParameter('blank', '')
             ->setParameter('id', $share->getId())
             ->getQuery());
 
@@ -309,6 +327,46 @@ final readonly class DoctrineOrmShareRepository implements ShareRepositoryInterf
         } while ($deleted > 0 && count($rows) === self::PURGE_CHUNK);
 
         return $removed;
+    }
+
+    /**
+     * 2.5.0 (Q-YC-14): blanks the ciphertext of unreadable shares in chunks by primary key, each its own statement (as the
+     * retention purge, REQ-RUNTIME-003 rule 9); the condition is checked again by the write.
+     */
+    public function blankUnreadable(DateTimeImmutable $now): int
+    {
+        $blanked = 0;
+        do {
+            /** @var list<array{id: string}> $rows */
+            $rows = $this->unreadable($this->em()->createQueryBuilder()->select('s.id AS id')->from(SecureShare::class, 's'), $now)
+                ->orderBy('s.id', 'ASC')
+                ->setMaxResults(self::PURGE_CHUNK)
+                ->getQuery()
+                ->getArrayResult();
+            if ($rows === []) {
+                break;
+            }
+
+            $updated = $this->execute($this->unreadable($this->em()->createQueryBuilder()
+                ->update(SecureShare::class, 's')
+                ->set('s.ciphertext', ':blank')
+                ->setParameter('blank', ''), $now)
+                ->andWhere('s.id IN (:ids)')
+                ->setParameter('ids', array_column($rows, 'id'))
+                ->getQuery());
+            $blanked += $updated;
+        } while ($updated > 0 && count($rows) === self::PURGE_CHUNK);
+
+        return $blanked;
+    }
+
+    private function unreadable(QueryBuilder $builder, DateTimeImmutable $now): QueryBuilder
+    {
+        return $builder
+            ->where('s.ciphertext <> :empty')
+            ->andWhere('s.revokedAt IS NOT NULL OR s.expiresAt <= :now OR s.readsLeft <= 0')
+            ->setParameter('empty', '')
+            ->setParameter('now', $now);
     }
 
     /**

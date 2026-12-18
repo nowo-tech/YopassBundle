@@ -10,6 +10,9 @@ use Nowo\TransactionDoctrine\Symfony\Conflict\ConflictResponsePolicy;
 use Nowo\TransactionDoctrine\TransientFailureClassifier;
 use Nowo\TransactionDoctrine\WriteUnit\CommitLedger;
 use Nowo\TransactionDoctrine\WriteUnit\CommitMark;
+use Nowo\YopassBundle\ClientApi\YopassClientApiController;
+use Nowo\YopassBundle\ClientApi\YopassClientApiException;
+use Nowo\YopassBundle\ClientApi\YopassClientApiListener;
 use Nowo\YopassBundle\Controller\PublicShareController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -79,6 +82,9 @@ final readonly class YopassConflictListener
     /** The public consume action (JSON `status` shape). */
     private const CONSUME_ACTION = PublicShareController::class . '::consume';
 
+    /** 2.5.0: the client API controller answers its own error envelope (FR-YC-091). */
+    private const CLIENT_API_PREFIX = YopassClientApiController::class . '::';
+
     /** Manage actions that always answer JSON (`error` shape). */
     private const JSON_ACTIONS = [
         self::CONTROLLER_PREFIX . 'ShareManageController::extend',
@@ -98,6 +104,7 @@ final readonly class YopassConflictListener
         ?ConflictResponsePolicy $policy = null,
         private ?CommitLedger $ledger = null,
         private ?RequestStack $requestStack = null,
+        private ?YopassClientApiListener $clientApiErrors = null,
     ) {
         $this->policy     = $policy ?? new ConflictResponsePolicy();
         $this->classifier = new TransientFailureClassifier();
@@ -117,7 +124,7 @@ final readonly class YopassConflictListener
     {
         $request    = $event->getRequest();
         $controller = $request->attributes->get('_controller');
-        if (!is_string($controller) || !str_starts_with($controller, self::CONTROLLER_PREFIX)) {
+        if (!is_string($controller) || (!str_starts_with($controller, self::CONTROLLER_PREFIX) && !str_starts_with($controller, self::CLIENT_API_PREFIX))) {
             return;
         }
 
@@ -130,6 +137,17 @@ final readonly class YopassConflictListener
         $hint    = $this->hint($failure);
         $value   = $code->retrySafe() ? self::STATUS_RETRY_SAFE : self::STATUS_COMMITTED;
         $headers = $this->policy->headersFor($code, $hint);
+
+        if (str_starts_with($controller, self::CLIENT_API_PREFIX)) {
+            // 2.5.0 (FR-YC-091): `conflict` + CONFLICT_001 + Retry-After when nothing committed (retry with the same
+            // Idempotency-Key), `conflict_committed` + CONFLICT_002 when part may have committed (re-read first).
+            $refusal = new YopassClientApiException($this->policy->status, $value, $headers, ['code' => $code->value]);
+            $event->setResponse($this->clientApiErrors instanceof YopassClientApiListener
+                ? $this->clientApiErrors->answer($request, $refusal)
+                : new JsonResponse(['ok' => false, 'error' => $value, 'code' => $code->value], $this->policy->status, $headers));
+
+            return;
+        }
 
         if ($controller === self::CONSUME_ACTION) {
             $event->setResponse(PublicShareController::hardenSecretResponse(

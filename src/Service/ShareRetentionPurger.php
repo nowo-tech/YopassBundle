@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use Nowo\YopassBundle\Creator\CreatorReferenceResolverInterface;
 use Nowo\YopassBundle\Event\ShareBulkDeletedEvent;
 use Nowo\YopassBundle\Event\YopassEvents;
+use Nowo\YopassBundle\Repository\CiphertextBlankingShareRepositoryInterface;
 use Nowo\YopassBundle\Repository\ShareRepositoryInterface;
 use Nowo\YopassBundle\Support\RelativeInterval;
 use Psr\Clock\ClockInterface;
@@ -110,6 +111,21 @@ final readonly class ShareRetentionPurger
         }
 
         return $removed;
+    }
+
+    /**
+     * 2.5.0 (Q-YC-14): blanks the stored ciphertext of every share that can no longer be read (expired, revoked or
+     * consumed), whatever the retention setting; the rows stay until retention removes them. 0 with a repository that
+     * cannot blank ({@see CiphertextBlankingShareRepositoryInterface}).
+     */
+    public function blankUnreadable(): int
+    {
+        if (!$this->shareRepository instanceof CiphertextBlankingShareRepositoryInterface) {
+            return 0;
+        }
+
+        // @igor-ignore - Service coordinates I/O or request-scoped work; not unsafe worker singleton state.
+        return $this->shareRepository->blankUnreadable($this->now());
     }
 
     private function dispatchPurged(?object $subject, int $removed, ?UserInterface $viewer): void

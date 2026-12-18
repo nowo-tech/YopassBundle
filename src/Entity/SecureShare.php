@@ -240,6 +240,9 @@ class SecureShare
         $this->revokedAt = new DateTimeImmutable();
         // @igor-ignore - Doctrine entity field; instance-scoped, not a shared service.
         $this->readsLeft = 0;
+        // 2.5.0 (Q-YC-14): nothing can read a revoked share any more, so its ciphertext is not kept.
+        // @igor-ignore - Doctrine entity field; instance-scoped, not a shared service.
+        $this->ciphertext = '';
     }
 
     /**

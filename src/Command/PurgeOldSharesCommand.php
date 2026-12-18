@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\YopassBundle\Command;
 
+use Nowo\YopassBundle\ClientApi\Idempotency\YopassClientIdempotency;
 use Nowo\YopassBundle\Service\ShareRetentionPurger;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -27,6 +28,7 @@ final class PurgeOldSharesCommand extends Command
      */
     public function __construct(
         private readonly ShareRetentionPurger $retentionPurger,
+        private readonly ?YopassClientIdempotency $idempotency = null,
     ) {
         parent::__construct();
     }
@@ -34,6 +36,17 @@ final class PurgeOldSharesCommand extends Command
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
+
+        // 2.5.0 (Q-YC-14): shares that can no longer be read lose their ciphertext, whatever the retention setting.
+        $blanked = $this->retentionPurger->blankUnreadable();
+        if ($blanked > 0) {
+            $io->note(sprintf('Blanked the ciphertext of %d share(s) that can no longer be read.', $blanked));
+        }
+        // 2.5.0 (FR-YC-065): client API idempotency rows older than client_api.idempotency_ttl.
+        $expired = $this->idempotency?->purgeExpired() ?? 0;
+        if ($expired > 0) {
+            $io->note(sprintf('Removed %d expired client API idempotency record(s).', $expired));
+        }
 
         if (!$this->retentionPurger->isEnabled()) {
             $io->warning('Share retention is disabled in nowo_yopass.shares.retention.enabled.');

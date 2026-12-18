@@ -4,31 +4,19 @@ declare(strict_types=1);
 
 namespace Nowo\YopassBundle\Tests\Unit\Vectors;
 
-use JsonException;
+use Nowo\YopassBundle\Envelope\ShareEnvelopeV1;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use SodiumException;
 
-use function array_is_list;
-use function array_keys;
-use function array_unique;
+use function hash_file;
+use function dirname;
 use function bin2hex;
-use function count;
 use function file_get_contents;
-use function in_array;
-use function is_array;
-use function is_int;
-use function is_string;
 use function json_decode;
 use function json_encode;
-use function preg_match;
-use function preg_match_all;
 use function sodium_base642bin;
-use function sodium_bin2base64;
 use function sodium_crypto_pwhash;
 use function sodium_crypto_secretbox_open;
-use function sort;
-use function strlen;
 use function substr;
 
 use const JSON_THROW_ON_ERROR;
@@ -45,12 +33,14 @@ use const SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE;
  * same file gates the bundle's JavaScript (Vitest, `yopass-vectors.test.ts`) and native clients.
  *
  * The good vectors are rebuilt part by part (key or Argon2id key, box decoding, secretbox open, inner JSON). The
- * envelope rules of the payload contract (§5, §6) are checked by a reference validator kept in this test: it accepts
- * every good vector and the accepted edge case and refuses every invalid payload. The 2.5.0 client API ships the
- * production validator; this reference then gives way to it.
+ * envelope rules of the payload contract (§5, §6) are checked by the production validator of the 2.5.0 client API
+ * ({@see ShareEnvelopeV1}, which replaced the 2.4.1 reference validator): it accepts every good vector and the accepted
+ * edge case and refuses every invalid payload.
  */
 final class SharedVectorsTest extends TestCase
 {
+    private const FROZEN_SHA256 = 'd2825fd062dc14e52b886b43b1217c78143990682645064376bdee1b90ea2de9';
+
     private const FILE = __DIR__ . '/../../vectors/yopass-v1.json';
 
     /**
@@ -98,6 +88,16 @@ final class SharedVectorsTest extends TestCase
         self::assertCount(5, $file['vectors']);
         self::assertIsArray($file['invalid']);
         self::assertNotEmpty($file['invalid']);
+    }
+
+    /**
+     * 2.5.0: the file is frozen; docs/PAYLOAD.md publishes its SHA-256 for clients to pin.
+     */
+    public function testTheFileIsFrozenAndItsHashIsPublished(): void
+    {
+        $root = dirname(__DIR__, 3);
+        self::assertSame(self::FROZEN_SHA256, hash_file('sha256', $root . '/tests/vectors/yopass-v1.json'));
+        self::assertStringContainsString(self::FROZEN_SHA256, (string) file_get_contents($root . '/docs/PAYLOAD.md'));
     }
 
     /**
@@ -157,72 +157,20 @@ final class SharedVectorsTest extends TestCase
     }
 
     /**
-     * Reference envelope check of the payload contract: a JSON object with exactly `v` (the integer literal 1),
-     * `mode` (`key` | `password`), `salt` (password mode only, 16 bytes) and `box` (at least 41 bytes), no duplicate
-     * member, both base64 fields standard, padded and canonical.
+     * The production validator ({@see ShareEnvelopeV1}, 2.5.0) as an array: the members of an accepted envelope, or
+     * null.
      *
      * @return array<string, mixed>|null
      */
     private function validEnvelope(string $payload): ?array
     {
-        // Duplicate members: json_decode keeps the last one silently, so count the top-level member names first.
-        if (preg_match_all('/"(v|mode|salt|box)"\s*:/', $payload, $names) !== false
-            && count($names[1]) !== count(array_unique($names[1]))) {
+        $envelope = ShareEnvelopeV1::parse($payload);
+        if (!$envelope instanceof ShareEnvelopeV1) {
             return null;
         }
+        // The canonical form is a valid envelope too, with the same members.
+        self::assertInstanceOf(ShareEnvelopeV1::class, ShareEnvelopeV1::parse($envelope->canonical()));
 
-        try {
-            $data = json_decode($payload, true, 3, JSON_THROW_ON_ERROR);
-        } catch (JsonException) {
-            return null;
-        }
-
-        if (!is_array($data) || array_is_list($data)) {
-            return null;
-        }
-
-        $mode     = $data['mode'] ?? null;
-        $expected = $mode === 'password' ? ['v', 'mode', 'salt', 'box'] : ['v', 'mode', 'box'];
-        $keys     = array_keys($data);
-        sort($keys);
-        sort($expected);
-
-        if ($keys !== $expected || !in_array($mode, ['key', 'password'], true)) {
-            return null;
-        }
-
-        // `v` is the integer literal 1: 1.0, 1e0, true and "1" are refused.
-        if (!is_int($data['v']) || $data['v'] !== 1 || preg_match('/"v"\s*:\s*1\s*[,}]/', $payload) !== 1) {
-            return null;
-        }
-
-        $box = $this->canonicalBase64($data['box']);
-        if ($box === null || strlen($box) < 41) {
-            return null;
-        }
-
-        if ($mode === 'password') {
-            $salt = $this->canonicalBase64($data['salt']);
-            if ($salt === null || strlen($salt) !== 16) {
-                return null;
-            }
-        }
-
-        return $data;
-    }
-
-    private function canonicalBase64(mixed $value): ?string
-    {
-        if (!is_string($value) || $value === '') {
-            return null;
-        }
-
-        try {
-            $bytes = sodium_base642bin($value, SODIUM_BASE64_VARIANT_ORIGINAL);
-        } catch (SodiumException) {
-            return null;
-        }
-
-        return sodium_bin2base64($bytes, SODIUM_BASE64_VARIANT_ORIGINAL) === $value ? $bytes : null;
+        return ['v' => ShareEnvelopeV1::VERSION, 'mode' => $envelope->mode, 'salt' => $envelope->salt, 'box' => $envelope->box];
     }
 }

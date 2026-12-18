@@ -193,7 +193,7 @@ final class PrivateEntityManagerIntegrationTest extends TestCase
         $first = $this->own->get();
 
         $duplicate = new SecureShare($share->getId(), $this->own->get()->getReference(GuardUser::class, 7));
-        $duplicate->setCiphertext('cipher')->setExpiresAt(new DateTimeImmutable('+1 hour'));
+        $duplicate->setCiphertext('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')->setExpiresAt(new DateTimeImmutable('+1 hour'));
         $this->own->clear();
         try {
             $this->shares->persist($duplicate);
@@ -271,7 +271,7 @@ final class PrivateEntityManagerIntegrationTest extends TestCase
     private function data(int $maxReads): ShareCreateData
     {
         $data             = new ShareCreateData();
-        $data->ciphertext = 'cipher';
+        $data->ciphertext = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
         $data->maxReads   = $maxReads;
 
         return $data;

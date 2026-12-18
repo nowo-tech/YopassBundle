@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use Nowo\YopassBundle\Doctrine\HostCreatorReference;
 use Nowo\YopassBundle\Doctrine\ShareWriteUnit;
 use Nowo\YopassBundle\Entity\SecureShare;
+use Nowo\YopassBundle\Event\ShareClientOrigin;
 use Nowo\YopassBundle\Event\ShareExtendedEvent;
 use Nowo\YopassBundle\Event\YopassEvents;
 use Nowo\YopassBundle\Exception\ShareExtendException;
@@ -63,8 +64,11 @@ final readonly class ShareExtender
      * meanwhile with "not_found" and no event, 2.1.1).
      *
      * @param string|null $extendedById 2.1.0: the acting user's id when no security user is known (id-based commands)
+     * @param ShareClientOrigin|null $origin 2.5.0: the client API origin, handed to the event
+     * @param bool $fromNow 2.5.0: the new expiration is the option's interval from now (the client API, FR-YC-044)
+     *                      instead of from the later of now and the current expiration (the manage UI)
      */
-    public function extend(SecureShare $share, ?string $expiresIn, ?int $maxReads, ?UserInterface $extendedBy = null, ?string $extendedById = null): void
+    public function extend(SecureShare $share, ?string $expiresIn, ?int $maxReads, ?UserInterface $extendedBy = null, ?string $extendedById = null, ?ShareClientOrigin $origin = null, bool $fromNow = false): void
     {
         $oldExpiresAt = $share->getExpiresAt();
         $oldMaxReads  = $share->getMaxReads();
@@ -77,7 +81,7 @@ final readonly class ShareExtender
 
         $newExpiresAt = null;
         if ($expiresIn !== null && $expiresIn !== '') {
-            $newExpiresAt = $this->newExpiration($share, $expiresIn);
+            $newExpiresAt = $this->newExpiration($share, $expiresIn, $fromNow);
             $changed      = true;
         }
 
@@ -119,7 +123,7 @@ final readonly class ShareExtender
 
         // Zero-knowledge: old / new limits only, never the ciphertext.
         $this->eventDispatcher?->dispatch(
-            ShareExtendedEvent::fromShare($share, $oldExpiresAt, $oldMaxReads, $extendedBy, $this->hostCreators?->forHost($share->getCreator()), $extendedById, $this->now()),
+            ShareExtendedEvent::fromShare($share, $oldExpiresAt, $oldMaxReads, $extendedBy, $this->hostCreators?->forHost($share->getCreator()), $extendedById, $this->now(), $origin),
             YopassEvents::SHARE_EXTENDED,
         );
     }
@@ -155,7 +159,7 @@ final readonly class ShareExtender
         return new ShareExtendException($stored->getRevokedAt() instanceof DateTimeImmutable ? 'revoked' : $otherwise);
     }
 
-    private function newExpiration(SecureShare $share, string $expiresIn): DateTimeImmutable
+    private function newExpiration(SecureShare $share, string $expiresIn, bool $fromNow): DateTimeImmutable
     {
         $interval = $this->findExpirationInterval($expiresIn);
 
@@ -164,7 +168,7 @@ final readonly class ShareExtender
         }
 
         $now  = $this->now();
-        $base = $share->getExpiresAt() > $now ? $share->getExpiresAt() : $now;
+        $base = !$fromNow && $share->getExpiresAt() > $now ? $share->getExpiresAt() : $now;
         $new  = $base->modify('+' . ltrim($interval, '+ '));
 
         if ($new <= $share->getExpiresAt()) {

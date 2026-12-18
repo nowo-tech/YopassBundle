@@ -55,6 +55,7 @@ yopass:
         file_too_large: Il file supera il limite di 512 KB.
         password: Inserisci una password di decrittografia.
         password_whitespace: 'La password non può iniziare né finire con uno spazio. Rimuovi gli spazi e riprova.'
+        password_too_short: 'La password deve contenere almeno %min% caratteri.'
         invalid_ciphertext: Il contenuto cifrato inviato non è valido.
         file_not_enabled: La condivisione di file non è abilitata.
         create: Impossibile creare il segreto.
@@ -153,6 +154,7 @@ yopass:
         e2e_notice: La decrittografia avviene nel browser; dal server viene scaricato solo il payload crittografato.
         reveal: Rivela segreto
         unavailable: Questo link non è più disponibile (scaduto, revocato o consumato).
+        damaged: 'Questo link è danneggiato e non può essere rivelato. Nessuna lettura è stata consumata; chiedi un nuovo link al mittente.'
         password_field: Password di decrittografia
         key_required: Inserisci la chiave di decrittografia.
         password_required: Inserisci la password di decrittografia.
