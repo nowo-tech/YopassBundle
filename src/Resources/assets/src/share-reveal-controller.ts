@@ -9,6 +9,9 @@ import {
     type ShareUrlKeyMode,
 } from './yopass-share-url';
 
+/** One consume: the ciphertext of the spent read, or the error code to show. */
+type ConsumeOutcome = { ciphertext: string; error?: undefined } | { ciphertext?: undefined; error: string };
+
 /**
  * Fetches ciphertext and decrypts locally (E2E — key never sent to server).
  */
@@ -70,6 +73,18 @@ export default class extends Controller {
      */
     private consumedCiphertext: string | null = null;
 
+    /**
+     * 2.4.1 (ZMO-L2): the consume request in flight, shared by every reveal that starts while it runs (auto-reveal plus
+     * a click, a double submit), so one page never spends two reads at once.
+     */
+    private consumeInFlight: Promise<ConsumeOutcome> | null = null;
+
+    /** The reveal in flight: a second call while it runs joins it instead of starting another one. */
+    private revealInFlight: Promise<void> | null = null;
+
+    /** The secret is on screen: a late refusal (another tab spent the last read meanwhile) must not hide it. */
+    private revealed = false;
+
     private readonly forgetCiphertext = (): void => {
         this.consumedCiphertext = null;
     };
@@ -95,7 +110,23 @@ export default class extends Controller {
         this.forgetCiphertext();
     }
 
-    async reveal(): Promise<void> {
+    reveal(): Promise<void> {
+        if (this.revealed) {
+            return Promise.resolve();
+        }
+
+        if (this.revealInFlight === null) {
+            this.setRevealBusy(true);
+            this.revealInFlight = this.revealOnce().finally(() => {
+                this.revealInFlight = null;
+                this.setRevealBusy(false);
+            });
+        }
+
+        return this.revealInFlight;
+    }
+
+    private async revealOnce(): Promise<void> {
         this.hideError();
 
         const candidates = this.keyMaterialCandidates();
@@ -106,76 +137,124 @@ export default class extends Controller {
             return;
         }
 
-        try {
-            const ciphertext = this.consumedCiphertext ?? await this.consume();
+        let ciphertext = this.consumedCiphertext;
 
-            if (ciphertext === null) {
-                return;
-            }
+        if (ciphertext === null) {
+            const outcome = await this.consumeOnce();
 
-            const payload = await this.decryptWithAny(ciphertext, candidates);
-
-            if (payload === null) {
-                // Wrong key or password: the read is spent, keep its ciphertext so the person can try again for free.
-                this.showError('INVALID_KEY');
+            if (outcome.ciphertext === undefined) {
+                this.showError(outcome.error);
 
                 return;
             }
 
-            this.forgetCiphertext();
-            const display = await payloadToDisplayAsync(payload);
-
-            if (display.type === 'text') {
-                if (this.hasOutputTarget) {
-                    this.outputTarget.textContent = display.text;
-                    setHidden(this.outputTarget, false);
-                }
-
-                if (this.hasDownloadLinkTarget) {
-                    setHidden(this.downloadLinkTarget, true);
-                }
-            } else {
-                if (this.hasOutputTarget) {
-                    setHidden(this.outputTarget, true);
-                }
-
-                if (this.hasDownloadLinkTarget) {
-                    this.downloadLinkTarget.href = URL.createObjectURL(display.blob);
-                    this.downloadLinkTarget.download = display.filename;
-                    this.downloadLinkTarget.textContent = display.filename;
-                    setHidden(this.downloadLinkTarget, false);
-                }
-            }
-
-            this.hideRevealControls();
-        } catch {
-            this.showError('INVALID_KEY');
+            ciphertext = outcome.ciphertext;
         }
+
+        const payload = await this.decryptWithAny(ciphertext, candidates);
+
+        if (payload === null) {
+            // Wrong key or password: the read is spent, keep its ciphertext so the person can try again for free.
+            this.showError('INVALID_KEY');
+
+            return;
+        }
+
+        let display: Awaited<ReturnType<typeof payloadToDisplayAsync>>;
+        try {
+            display = await payloadToDisplayAsync(payload);
+        } catch {
+            // Decrypted but not displayable: not a wrong key. The ciphertext stays in memory, a retry spends no read.
+            this.showError('LOAD_FAILED');
+
+            return;
+        }
+
+        this.forgetCiphertext();
+        this.revealed = true;
+
+        if (display.type === 'text') {
+            if (this.hasOutputTarget) {
+                this.outputTarget.textContent = display.text;
+                setHidden(this.outputTarget, false);
+            }
+
+            if (this.hasDownloadLinkTarget) {
+                setHidden(this.downloadLinkTarget, true);
+            }
+        } else {
+            if (this.hasOutputTarget) {
+                setHidden(this.outputTarget, true);
+            }
+
+            if (this.hasDownloadLinkTarget) {
+                this.downloadLinkTarget.href = URL.createObjectURL(display.blob);
+                this.downloadLinkTarget.download = display.filename;
+                this.downloadLinkTarget.textContent = display.filename;
+                setHidden(this.downloadLinkTarget, false);
+            }
+        }
+
+        this.hideRevealControls();
     }
 
-    /** Spends one read; returns its ciphertext (kept in memory for retries), or null after showing the refusal. */
-    private async consume(): Promise<string | null> {
-        const response = await fetch(this.consumeUrlValue, {
-            method: 'POST',
-            headers: {
-                'X-Requested-With': 'XMLHttpRequest',
-            },
+    /** The consume in flight, or a new one: concurrent callers share one request (one read). */
+    private consumeOnce(): Promise<ConsumeOutcome> {
+        this.consumeInFlight ??= this.consume().finally(() => {
+            this.consumeInFlight = null;
         });
 
-        const data = await response.json() as {
-            status: string;
-            ciphertext?: string;
-        };
+        return this.consumeInFlight;
+    }
 
-        if (data.status !== 'ok' || !data.ciphertext) {
-            this.showError(data.status);
-
-            return null;
+    /**
+     * Spends one read; keeps its ciphertext in memory for retries. A network failure, a 5xx or an unreadable answer is
+     * `LOAD_FAILED` (never `INVALID_KEY`: nothing was decrypted, so retyping the password would not help); a refusal
+     * keeps the server's status (`consumed`, `expired`, `revoked`, `conflict`, …).
+     */
+    private async consume(): Promise<ConsumeOutcome> {
+        let response: Response;
+        let data: { status?: unknown; ciphertext?: unknown } | null;
+        try {
+            response = await fetch(this.consumeUrlValue, {
+                method: 'POST',
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+            });
+            data = await response.json().catch(() => null) as { status?: unknown; ciphertext?: unknown } | null;
+        } catch {
+            return { error: 'LOAD_FAILED' };
         }
 
-        this.consumedCiphertext = data.ciphertext;
+        const status = typeof data?.status === 'string' ? data.status : '';
 
-        return data.ciphertext;
+        if (response.ok && status === 'ok' && typeof data?.ciphertext === 'string' && data.ciphertext !== '') {
+            this.consumedCiphertext = data.ciphertext;
+
+            return { ciphertext: data.ciphertext };
+        }
+
+        // A conflict (409, or 503 when configured) carries its own status; any other 5xx is a load failure.
+        if (status === '' || (response.status >= 500 && !status.startsWith('conflict'))) {
+            return { error: 'LOAD_FAILED' };
+        }
+
+        return { error: status };
+    }
+
+    private setRevealBusy(busy: boolean): void {
+        if (!this.hasRevealButtonTarget) {
+            return;
+        }
+
+        this.revealButtonTarget.disabled = busy;
+
+        if (busy) {
+            this.revealButtonTarget.setAttribute('aria-busy', 'true');
+        } else {
+            this.revealButtonTarget.removeAttribute('aria-busy');
+        }
     }
 
     /** The first candidate that opens the ciphertext, or null when none does. */
@@ -294,6 +373,11 @@ export default class extends Controller {
     }
 
     private showError(status: string): void {
+        if (this.revealed) {
+            // The secret is already on screen (ZMO-L2): a late answer never replaces it with an error.
+            return;
+        }
+
         if (this.hasErrorTarget) {
             this.errorTarget.textContent = this.errorsValue[status] ?? status;
             setHidden(this.errorTarget, false);

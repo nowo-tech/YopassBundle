@@ -161,6 +161,7 @@ yopass:
         key_help: Fügen Sie den separat erhaltenen Schlüssel ein (Kurzlink ohne ?decrypt_key=).
         key_from_link: Schlüssel aus dem Link geladen.
         invalid_key: Falscher Schlüssel oder falsches Passwort.
+        load_failed: 'Das Geheimnis konnte nicht geladen werden. Versuchen Sie es erneut.'
         conflict: "Das Geheimnis ist gerade belegt; es wurde nicht geöffnet. Versuche es gleich noch einmal."
         conflict_committed: "Dieser Link wurde möglicherweise gerade geöffnet. Lade die Seite neu, um zu sehen, ob er noch verfügbar ist."
 settings:

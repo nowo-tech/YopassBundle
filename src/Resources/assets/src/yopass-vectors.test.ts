@@ -5,7 +5,8 @@ import vectors from '../../../../tests/vectors/yopass-v1.json';
 
 /**
  * Release gate (2.4.1): the shared vectors in tests/vectors/yopass-v1.json are the share format. The bundle's own
- * decryption must open every good vector; the PHP suite and native clients read the same file.
+ * decryption must open every good vector. PHPUnit (`tests/Unit/Vectors/SharedVectorsTest.php`, ext-sodium) and native
+ * clients read the same file.
  */
 type Vector = {
     id: string;

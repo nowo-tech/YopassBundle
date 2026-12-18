@@ -135,11 +135,19 @@ export default class extends Controller {
         this.syncSecretCounter();
     };
 
+    /** 2.4.1 (ZMO-I3): editing the custom password clears its error flag (the message stays until the next submit). */
+    private readonly onCustomPasswordInput = (): void => {
+        this.unflagCustomPassword();
+    };
+
     connect(): void {
         syncHidden(this.element as HTMLElement, this.identifier);
         this.syncKeyMode();
         this.secretTarget.addEventListener('input', this.onSecretInput);
         this.secretTarget.addEventListener('paste', this.onSecretInput);
+        if (this.hasCustomPasswordTarget) {
+            this.customPasswordTarget.addEventListener('input', this.onCustomPasswordInput);
+        }
         this.syncSecretCounter();
 
         if (this.asyncValue) {
@@ -154,6 +162,9 @@ export default class extends Controller {
     disconnect(): void {
         this.secretTarget.removeEventListener('input', this.onSecretInput);
         this.secretTarget.removeEventListener('paste', this.onSecretInput);
+        if (this.hasCustomPasswordTarget) {
+            this.customPasswordTarget.removeEventListener('input', this.onCustomPasswordInput);
+        }
 
         if (this.dialog) {
             this.dialog.removeEventListener('close', this.onDialogClose);
@@ -593,13 +604,19 @@ export default class extends Controller {
             setHidden(this.errorTarget, true);
         }
 
-        if (this.hasCustomPasswordTarget) {
-            this.customPasswordTarget.removeAttribute('aria-invalid');
+        this.unflagCustomPassword();
+    }
 
-            if (this.hasErrorTarget && this.errorTarget.id !== ''
-                && this.customPasswordTarget.getAttribute('aria-describedby') === this.errorTarget.id) {
-                this.customPasswordTarget.removeAttribute('aria-describedby');
-            }
+    private unflagCustomPassword(): void {
+        if (!this.hasCustomPasswordTarget) {
+            return;
+        }
+
+        this.customPasswordTarget.removeAttribute('aria-invalid');
+
+        if (this.hasErrorTarget && this.errorTarget.id !== ''
+            && this.customPasswordTarget.getAttribute('aria-describedby') === this.errorTarget.id) {
+            this.customPasswordTarget.removeAttribute('aria-describedby');
         }
     }
 

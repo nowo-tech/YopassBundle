@@ -161,6 +161,7 @@ yopass:
         key_help: Plak de sleutel die u apart ontving (korte link zonder ?decrypt_key=).
         key_from_link: Sleutel geladen vanuit de link.
         invalid_key: Onjuiste sleutel of onjuist wachtwoord.
+        load_failed: 'Het geheim kon niet worden geladen. Probeer het opnieuw.'
         conflict: "Het geheim is op dit moment bezet; het is niet geopend. Probeer het zo opnieuw."
         conflict_committed: "Deze link is mogelijk net geopend. Laad de pagina opnieuw om te zien of hij nog beschikbaar is."
 settings:

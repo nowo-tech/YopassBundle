@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openCreateDialog, waitForToolbar } from './helpers';
+import { createShare, DEMO_SECRET, openCreateDialog, waitForToolbar } from './helpers';
 
 /**
  * 2.4.1 (Q-YC-16): password white space and retry on reveal.
@@ -115,5 +115,21 @@ test.describe('2.4.1 password white space and retry on reveal', () => {
     expect(reads()).toBe(1);
     // The ciphertext was never written to browser storage.
     expect(await page.evaluate(() => JSON.stringify({ ...sessionStorage, ...localStorage }))).not.toContain('"box"');
+  });
+
+  test('a double click on Reveal sends exactly one consume (ZMO-L2)', async ({ page }) => {
+    const link = await createShare(page);
+    const [path, fragment] = link.split('#');
+    const key = new URLSearchParams(fragment).get('decrypt_key') ?? '';
+    const reads = countReads(page);
+
+    // The short link (no key in it): the key is typed, then Reveal is double-clicked.
+    await page.goto(path);
+    await page.locator('[data-nowo-share-reveal-target="key"]').fill(key);
+    await page.locator('[data-nowo-share-reveal-target="revealButton"]').dblclick();
+
+    await expect(page.locator('[data-nowo-share-reveal-target="output"]')).toHaveText(DEMO_SECRET, { timeout: 30_000 });
+    await expect(page.locator('[data-nowo-share-reveal-target="error"]')).toBeHidden();
+    expect(reads()).toBe(1);
   });
 });

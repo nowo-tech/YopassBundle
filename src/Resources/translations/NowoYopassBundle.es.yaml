@@ -161,6 +161,7 @@ yopass:
         key_help: Pega la clave que recibiste por separado (enlace corto sin ?decrypt_key=).
         key_from_link: Clave cargada desde el enlace.
         invalid_key: Clave o contraseña incorrecta.
+        load_failed: 'No se ha podido cargar el secreto. Inténtalo de nuevo.'
         conflict: "El secreto está ocupado en este momento; no se ha abierto. Inténtalo de nuevo en un momento."
         conflict_committed: "Es posible que este enlace se acabe de abrir. Recarga la página para ver si sigue disponible."
 settings:

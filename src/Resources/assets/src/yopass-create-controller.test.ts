@@ -350,7 +350,13 @@ describe('yopass-create-controller', () => {
             expect(field.getAttribute('aria-describedby')).toBe('yopass-create-error');
             expect(document.activeElement).toBe(field);
 
-            // Fixing the password clears the flag on the next submit.
+            // ZMO-I3: editing the field clears the flag at once.
+            field.value = 'still editing';
+            field.dispatchEvent(new Event('input'));
+            expect(field.hasAttribute('aria-invalid')).toBe(false);
+            expect(field.hasAttribute('aria-describedby')).toBe(false);
+
+            // Fixing the password: the next submit goes through.
             vi.mocked(encryptPayload).mockResolvedValueOnce({ ciphertext: '{"v":1,"mode":"password","salt":"s","box":"b"}' });
             field.value = 'inner space ok';
             submitForm();

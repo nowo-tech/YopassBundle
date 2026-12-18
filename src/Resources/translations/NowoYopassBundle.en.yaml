@@ -161,6 +161,7 @@ yopass:
         key_help: Paste the key you received separately (short link without ?decrypt_key=).
         key_from_link: Key loaded from the link.
         invalid_key: Incorrect key or password.
+        load_failed: 'Could not load the secret. Try again.'
         conflict: "The secret is busy right now; it was not opened. Try again in a moment."
         conflict_committed: "This link may have just been opened. Reload the page to see whether it is still available."
 settings:
