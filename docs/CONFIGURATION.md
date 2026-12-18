@@ -6,7 +6,7 @@ All options live under the `nowo_yopass` root key in `config/packages/nowo_yopas
 
 - [Required](#required)
 - [Database](#database)
-  - [PostgreSQL / MySQL / MariaDB / SQLite / SQL Server / Oracle](#postgresql--mysql--mariadb--sqlite--sql-server--oracle)
+  - [PostgreSQL / MySQL / MariaDB / SQLite / SQL Server](#postgresql--mysql--mariadb--sqlite--sql-server)
   - [MongoDB](#mongodb)
   - [Custom backends (Redis, Couchbase, etc.)](#custom-backends-redis-couchbase-etc)
 - [File shares (optional)](#file-shares-optional)
@@ -54,7 +54,7 @@ Configure which connection and persistence backend store encrypted shares.
 |--------|---------|-------------|
 | `table_prefix` | `yopass_` | Prefix for table/collection name. Final name: `{prefix}secure_shares`. |
 | `database.driver` | `doctrine_orm` | `doctrine_orm`, `doctrine_mongodb`, or `custom`. |
-| `database.platform` | `postgresql` | Documented platform: `postgresql`, `mysql`, `mariadb`, `sqlite`, `sqlserver`, `oracle`, `mongodb`, `other`. |
+| `database.platform` | `postgresql` | Documented platform: `postgresql`, `mysql`, `mariadb`, `sqlite`, `sqlserver`, `mongodb`, `other`. **Oracle is not supported since 2.5.0** (`oracle` is still accepted by the configuration): Oracle stores `''` as NULL, and 2.5.0 blanks the ciphertext to `''` on revoke, last read and expiry. Oracle hosts stay on 2.4.x ([UPGRADING](UPGRADING.md#to-250)). |
 | `database.connection` | `default` | Doctrine DBAL connection name from `config/packages/doctrine.yaml`. |
 | `database.entity_manager` | `default` | Doctrine ORM entity manager for relational databases. The bundle's own entity manager is built on its connection, mapping, event manager and SQL filters (same tables): shares and the access log go through it (with the custom driver, the access log only), so the bundle never flushes, clears, closes or resets this manager (REQ-ARCH-001 rule 6). The private manager is dropped at the outermost request / message / command boundaries and (doctrine/dbal 4) replaced after a rollback on its connection; with doctrine/dbal 3 it runs without that rollback middleware. See [USAGE](USAGE.md#ddd-host-the-bundles-own-entity-manager). |
 | `database.private_entity_manager` | `true` | No effect since 2.0: the private entity manager is the only mode. `true` is accepted and deprecated (remove it; removed in 3.0). `false` fails the container build. |
@@ -64,9 +64,9 @@ Configure which connection and persistence backend store encrypted shares.
 | `database.collection` | `null` | MongoDB collection override (defaults to `{table_prefix}secure_shares`). |
 | `database.repository` | `null` | Custom service id implementing `ShareRepositoryInterface` when `driver: custom`. |
 
-### PostgreSQL / MySQL / MariaDB / SQLite / SQL Server / Oracle
+### PostgreSQL / MySQL / MariaDB / SQLite / SQL Server
 
-Use Doctrine ORM with your existing DBAL connection:
+Use Doctrine ORM with your existing DBAL connection (Oracle is not supported since 2.5.0, see above):
 
 ```yaml
 # config/packages/doctrine.yaml

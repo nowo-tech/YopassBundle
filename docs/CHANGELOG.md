@@ -132,6 +132,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   worked until 2.4.x, now always gave a dead link, so it is refused too. The ORM conditional writes also refuse a share
   blanked meanwhile.
 
+### Removed
+
+- **Oracle is no longer supported** (owner decision 2026-12-18, ZMT-v-M1): Oracle stores `''` as NULL, and 2.5.0 blanks
+  the ciphertext on revoke, last read and expiry. Oracle hosts stay on 2.4.x. The `database.platform` value `oracle` is
+  still accepted by the configuration but no longer documented as supported.
+
 ### Fixed
 
 - **Custom driver with the relation mapping**: a bare creator id given to the id-based ports (`ShareCommands::create()`)

@@ -148,6 +148,9 @@ removes the person's shares and logs a warning naming the missing table. No conf
 change is required; the client API stays off until you set `nowo_yopass.client_api.principal_resolver`
 ([API.md](API.md)).
 
+- **Oracle is not supported from 2.5.0: Oracle hosts must stay on 2.4.x.** Oracle stores an empty string as NULL, and
+  2.5.0 blanks the stored ciphertext to `''` on revoke, on the last read and on expiry (purge), which the non-null
+  `ciphertext` column cannot hold there.
 - **Schema** (`doctrine:migrations:diff` produces it; the name follows `table_prefix`, here the default `yopass_`).
   MySQL 8.0.17+ (MariaDB: `utf8mb4_nopad_bin`; MySQL 5.7 or a `server_version` without a patch number: `utf8mb4_bin`):
 
