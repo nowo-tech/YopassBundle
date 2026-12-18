@@ -97,7 +97,7 @@
             {% endif %}
         {% endfor %}
 
-        <div class="{{ nowo_ui_class('flash_error', _b) }}" role="alert" hidden data-nowo-yopass-create-target="error"></div>
+        <div id="yopass-create-error" class="{{ nowo_ui_class('flash_error', _b) }}" role="alert" hidden data-nowo-yopass-create-target="error"></div>
 
         {% if not _footer_actions %}
         <div class="{{ nowo_ui_class('form_actions', _b) }}"{{ nowo_ui_attrs('form_actions', _b) }}>

@@ -54,6 +54,7 @@ yopass:
         file: Selecteer een bestand.
         file_too_large: Het bestand overschrijdt de limiet van 512 KB.
         password: Voer een ontsleutelingswachtwoord in.
+        password_whitespace: 'Het wachtwoord mag niet beginnen of eindigen met een spatie. Verwijder de spaties en probeer het opnieuw.'
         invalid_ciphertext: De ingediende versleutelde inhoud is ongeldig.
         file_not_enabled: Bestanden delen is niet ingeschakeld.
         create: Geheim kon niet worden aangemaakt.

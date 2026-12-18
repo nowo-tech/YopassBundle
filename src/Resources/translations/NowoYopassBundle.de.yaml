@@ -54,6 +54,7 @@ yopass:
         file: Wählen Sie eine Datei.
         file_too_large: Die Datei überschreitet das Limit von 512 KB.
         password: Geben Sie ein Entschlüsselungspasswort ein.
+        password_whitespace: 'Das Passwort darf nicht mit einem Leerzeichen beginnen oder enden. Entfernen Sie die Leerzeichen und versuchen Sie es erneut.'
         invalid_ciphertext: Der übermittelte verschlüsselte Inhalt ist ungültig.
         file_not_enabled: Dateifreigaben sind nicht aktiviert.
         create: Freigabe konnte nicht erstellt werden.

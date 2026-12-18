@@ -18,6 +18,7 @@ let submitSpy: ReturnType<typeof vi.fn>;
 const ERRORS = JSON.stringify({
     SECRET_REQUIRED: 'Please enter a secret.',
     PASSWORD_REQUIRED: 'Please enter a password.',
+    PASSWORD_WHITESPACE: 'No spaces around the password.',
     SECRET_TOO_LARGE: 'Secret is too large.',
 });
 
@@ -56,7 +57,7 @@ function markup(options: Options = {}): string {
                 <div data-create-target="customPasswordPanel" hidden>
                     <input type="password" data-create-target="customPassword">
                 </div>
-                <div data-create-target="error" hidden></div>
+                <div id="yopass-create-error" data-create-target="error" hidden></div>
                 <button type="submit" data-create-target="submit">Create</button>
             </form>
         </div>`;
@@ -325,6 +326,37 @@ describe('yopass-create-controller', () => {
             submitForm();
             await vi.waitFor(() => expect(errorText()).toBe('UNKNOWN'));
             expect(target<HTMLButtonElement>('submit').disabled).toBe(false);
+        });
+
+        it.each([
+            ['a leading space', ' pw-with-space'],
+            ['a trailing tab', 'pw-with-tab\t'],
+            ['a leading U+FEFF', '\uFEFFpw-with-bom'],
+            ['a trailing U+3000', 'pw-ideographic\u3000'],
+        ])('refuses a password with %s (2.4.1)', async (_label, password) => {
+            await mount();
+            typeSecret('guarded');
+            target<HTMLInputElement>('encryptionPassword').click();
+            target<HTMLInputElement>('customPassword').value = password;
+            vi.mocked(encryptPayload).mockClear();
+
+            submitForm();
+
+            await vi.waitFor(() => expect(errorText()).toBe('No spaces around the password.'));
+            expect(encryptPayload).not.toHaveBeenCalled();
+            expect(submitSpy).not.toHaveBeenCalled();
+            const field = target<HTMLInputElement>('customPassword');
+            expect(field.getAttribute('aria-invalid')).toBe('true');
+            expect(field.getAttribute('aria-describedby')).toBe('yopass-create-error');
+            expect(document.activeElement).toBe(field);
+
+            // Fixing the password clears the flag on the next submit.
+            vi.mocked(encryptPayload).mockResolvedValueOnce({ ciphertext: '{"v":1,"mode":"password","salt":"s","box":"b"}' });
+            field.value = 'inner space ok';
+            submitForm();
+            await vi.waitFor(() => expect(submitSpy).toHaveBeenCalledTimes(1));
+            expect(field.hasAttribute('aria-invalid')).toBe(false);
+            expect(field.hasAttribute('aria-describedby')).toBe(false);
         });
 
         it('requires a password in password mode', async () => {

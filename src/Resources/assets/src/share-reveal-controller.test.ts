@@ -209,11 +209,25 @@ describe('share-reveal-controller', () => {
         await vi.waitFor(() => expect(target('error').textContent).toBe('Wrong key.'));
         expect(target('output').textContent).toBe('');
 
-        fetchMock.mockRejectedValueOnce(new Error('offline'));
+        // 2.4.1: a retry decrypts the ciphertext of the read already spent; no second consume.
         target('revealButton').click();
-        await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
         await vi.waitFor(() => expect(visible('error')).toBe(true));
         expect(target('error').textContent).toBe('Wrong key.');
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports INVALID_KEY on a network failure and consumes again on the next try', async () => {
+        const { ciphertext, key } = await encryptText('after offline');
+        storeShareKey('share-1', 'key', key);
+        fetchMock.mockRejectedValueOnce(new Error('offline'));
+
+        await mount();
+        await vi.waitFor(() => expect(target('error').textContent).toBe('Wrong key.'));
+
+        respondWith({ status: 'ok', ciphertext });
+        target('revealButton').click();
+        await vi.waitFor(() => expect(target('output').textContent).toBe('after offline'));
+        expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
     it('offers decrypted files as a download link', async () => {
@@ -264,13 +278,76 @@ describe('share-reveal-controller', () => {
             target('revealButton').click();
             await vi.waitFor(() => expect(target('error').textContent).toBe('Enter the password.'));
 
+            // 2.4.1: as typed first, then trimmed.
+            vi.mocked(decryptPayload).mockRejectedValueOnce(new Error('INVALID_KEY'));
             vi.mocked(decryptPayload).mockResolvedValueOnce({ kind: 'text', text: 'typed' });
             target<HTMLInputElement>('password').value = ' typed-pass ';
             respondWith({ status: 'ok', ciphertext: 'envelope' });
             target('revealButton').click();
             await vi.waitFor(() => expect(target('output').textContent).toBe('typed'));
-            expect(decryptPayload).toHaveBeenLastCalledWith('envelope', 'typed-pass');
+            expect(vi.mocked(decryptPayload).mock.calls.slice(-2)).toEqual([['envelope', ' typed-pass '], ['envelope', 'typed-pass']]);
         });
+
+        async function passwordShare(text: string, password: string): Promise<string> {
+            const result = await encryptPayload({ kind: 'text', text }, { generateKey: false, password });
+
+            return result.ciphertext;
+        }
+
+        function typePassword(value: string): void {
+            target<HTMLInputElement>('password').value = value;
+            target('revealButton').click();
+        }
+
+        it('reveals a share created before 2.4.1 with a space-padded password (typed exactly)', async () => {
+            respondWith({ status: 'ok', ciphertext: await passwordShare('padded secret', ' pad pw ') });
+            await mount({ mode: 'password' });
+
+            typePassword(' pad pw ');
+            await vi.waitFor(() => expect(target('output').textContent).toBe('padded secret'));
+            expect(fetchMock).toHaveBeenCalledTimes(1);
+        }, 30_000);
+
+        it('reveals with the trimmed password when the recipient adds stray spaces', async () => {
+            respondWith({ status: 'ok', ciphertext: await passwordShare('plain secret', 'plain-pw') });
+            await mount({ mode: 'password' });
+
+            typePassword('\uFEFF plain-pw \n');
+            await vi.waitFor(() => expect(target('output').textContent).toBe('plain secret'));
+        }, 30_000);
+
+        it('retries a wrong password without spending a second read', async () => {
+            respondWith({ status: 'ok', ciphertext: await passwordShare('one read only', 'right-pw') });
+            await mount({ mode: 'password' });
+
+            typePassword('wrong-pw');
+            await vi.waitFor(() => expect(target('error').textContent).toBe('Wrong key.'));
+            expect(visible('output')).toBe(false);
+
+            typePassword('right-pw');
+            await vi.waitFor(() => expect(target('output').textContent).toBe('one read only'));
+            expect(fetchMock).toHaveBeenCalledTimes(1);
+            // Nothing of the ciphertext lands in the DOM or in browser storage.
+            expect(document.body.innerHTML).not.toContain('"box"');
+            expect(JSON.stringify({ ...sessionStorage })).not.toContain('"box"');
+        }, 30_000);
+
+        it('forgets the consumed ciphertext when the page is hidden and when it disconnects', async () => {
+            respondWith({ status: 'ok', ciphertext: await passwordShare('gone', 'right-pw') });
+            await mount({ mode: 'password' });
+
+            typePassword('wrong-pw');
+            await vi.waitFor(() => expect(target('error').textContent).toBe('Wrong key.'));
+
+            window.dispatchEvent(new Event('pagehide'));
+            respondWith({ status: 'consumed' });
+            typePassword('right-pw');
+            await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+            await vi.waitFor(() => expect(target('error').textContent).toBe('consumed'));
+
+            app?.stop();
+            app = null;
+        }, 30_000);
     });
 
     it('does not persist link material when no share id is configured', async () => {

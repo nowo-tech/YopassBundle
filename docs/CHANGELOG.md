@@ -78,6 +78,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Password shares with surrounding white space** (Q-YC-16): the create page encrypted with the custom password exactly
+  as typed, but the reveal page trimmed what the recipient typed, so a password that started or ended with white space
+  could never open its share. The create page now refuses such a password with an inline error on the field
+  (`yopass.error.password_whitespace`, all shipped locales; error code `PASSWORD_WHITESPACE`). The reveal page tries the
+  password exactly as typed first and the trimmed value second, so shares created before this fix open with the password
+  their creator chose. White space is pinned to exactly what ECMAScript `String.prototype.trim()` removes (U+0009–U+000D,
+  U+0020, U+00A0, U+1680, U+2000–U+200A, U+2028, U+2029, U+202F, U+205F, U+3000, U+FEFF; not U+0085), on both pages.
+- **A retry on the reveal page no longer spends another read**: after a wrong password or key, the reveal page decrypts
+  the ciphertext of the read it already spent instead of calling consume again. The ciphertext stays in page memory only
+  (never in the DOM or browser storage) and is dropped after a successful reveal, on `pagehide` and when the controller
+  disconnects. A consume that fails on the network is still retried with a new consume.
+
+### Added
+
+- **Shared test vectors** `tests/vectors/yopass-v1.json` (share envelope v1: five good vectors with every intermediate in
+  hex, two size vectors, invalid payloads and one accepted edge case). The bundle's own JavaScript must decrypt every good
+  vector (Vitest release gate); native clients read the same file.
+
 ## [2.4.0] - 2026-12-15
 
 ### Changed

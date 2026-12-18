@@ -54,6 +54,7 @@ yopass:
         file: Select a file.
         file_too_large: File exceeds the 512 KB limit.
         password: Enter a decryption password.
+        password_whitespace: 'The password cannot start or end with a space. Remove the spaces and try again.'
         invalid_ciphertext: The submitted ciphertext is invalid.
         file_not_enabled: File shares are not enabled.
         create: Could not create the share.

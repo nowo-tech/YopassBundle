@@ -7,6 +7,7 @@ import {
     readFileAsPayload,
     type YopassPayload,
 } from './yopass-crypto';
+import { hasSurroundingWhitespace } from './yopass-password';
 import { PENDING_KEY_STORAGE, storePendingShareKey } from './yopass-share-keys';
 import { reloadPage } from './yopass-navigation';
 import { clearShareLinks, copyToClipboard, renderShareLinks, type ShareLinkTargets } from './yopass-share-links';
@@ -251,6 +252,14 @@ export default class extends Controller {
 
             if (passwordMode && !password) {
                 throw new Error('PASSWORD_REQUIRED');
+            }
+
+            // 2.4.1: the reveal page used to trim what the recipient types, so a password with surrounding white space
+            // could never open its share. Refuse it here (the password is used exactly as typed, never trimmed).
+            if (passwordMode && hasSurroundingWhitespace(password!)) {
+                this.flagCustomPassword();
+
+                throw new Error('PASSWORD_WHITESPACE');
             }
 
             const encrypted = await encryptPayload(payload, {
@@ -583,6 +592,30 @@ export default class extends Controller {
         if (this.hasErrorTarget) {
             setHidden(this.errorTarget, true);
         }
+
+        if (this.hasCustomPasswordTarget) {
+            this.customPasswordTarget.removeAttribute('aria-invalid');
+
+            if (this.hasErrorTarget && this.errorTarget.id !== ''
+                && this.customPasswordTarget.getAttribute('aria-describedby') === this.errorTarget.id) {
+                this.customPasswordTarget.removeAttribute('aria-describedby');
+            }
+        }
+    }
+
+    /** Marks the custom password field as the field in error and moves the focus to it (the message is the error target). */
+    private flagCustomPassword(): void {
+        if (!this.hasCustomPasswordTarget) {
+            return;
+        }
+
+        this.customPasswordTarget.setAttribute('aria-invalid', 'true');
+
+        if (this.hasErrorTarget && this.errorTarget.id !== '') {
+            this.customPasswordTarget.setAttribute('aria-describedby', this.errorTarget.id);
+        }
+
+        this.customPasswordTarget.focus();
     }
 }
 
