@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Table of contents
 
 - [[Unreleased]](#unreleased)
+- [[2.5.1] - 2026-12-18](#251---2026-12-18)
 - [[2.5.0] - 2026-12-18](#250---2026-12-18)
 - [[2.4.2] - 2026-12-18](#242---2026-12-18)
 - [[2.4.1] - 2026-12-18](#241---2026-12-18)
@@ -81,6 +82,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.5.1] - 2026-12-18
+
 ### Changed
 
 - **`database.platform: oracle` is refused** when the container is built (ZMT-v-M1 follow-up), with a message naming
@@ -109,6 +112,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - CONCURRENCY: the 60 s pending lease of the client API idempotency on MongoDB and the custom driver can let a create
   slower than 60 s and its retry both create a share (the extra one is unreadable, never a leak) (ZMT-v-I2).
+
+[2.5.1]: https://github.com/nowo-tech/YopassBundle/releases/tag/v2.5.1
 
 ## [2.5.0] - 2026-12-18
 
@@ -1632,7 +1637,7 @@ First stable release of **Yopass Bundle**.
 - Symfony ^7.4 || ^8.0
 - Doctrine ORM ^2.15 || ^3.0 (or MongoDB ODM / custom repository)
 
-[Unreleased]: https://github.com/nowo-tech/YopassBundle/compare/v2.5.0...HEAD
+[Unreleased]: https://github.com/nowo-tech/YopassBundle/compare/v2.5.1...HEAD
 [1.3.0]: https://github.com/nowo-tech/YopassBundle/compare/v1.2.8...v1.3.0
 [1.2.8]: https://github.com/nowo-tech/YopassBundle/compare/v1.2.7...v1.2.8
 [1.2.7]: https://github.com/nowo-tech/YopassBundle/compare/v1.2.6...v1.2.7
