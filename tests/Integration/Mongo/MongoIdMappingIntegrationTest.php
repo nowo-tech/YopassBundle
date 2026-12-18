@@ -196,6 +196,27 @@ final class MongoIdMappingIntegrationTest extends TestCase
         self::assertSame(3, $collection->countDocuments([]), 'The look-alike creators keep their shares.');
     }
 
+    /**
+     * 2.5.0 (ZMT-M3): the creator's shares are counted and paged by state in the query.
+     */
+    public function testSharesAreCountedAndPagedByStateInTheQuery(): void
+    {
+        $alice   = new SecurityUserDto(self::ALICE, 'alice');
+        $creator = new ShareCreator($this->repository, DefaultShareOptions::get()['expiration_options'], null, null, $this->creators);
+        $shares  = [$creator->create($alice, $this->data()), $creator->create($alice, $this->data()), $creator->create($alice, $this->data())];
+        $creator->create(new SecurityUserDto('someone-else'), $this->data());
+        (new ShareRevoker($this->repository))->revoke($shares[0]);
+        $this->dm->clear();
+        $now = new DateTimeImmutable();
+
+        self::assertSame(2, $this->repository->countByCreatorInState($alice, true, $now));
+        self::assertSame(1, $this->repository->countByCreatorInState($alice, false, $now));
+        self::assertCount(1, $this->repository->findByCreatorInStatePaginated($alice, true, $now, 1, 1));
+        $inactive = $this->repository->findByCreatorInStatePaginated($alice, false, $now, 10, 0);
+        self::assertCount(1, $inactive);
+        self::assertSame($shares[0]->getId(), $inactive[0]->getId());
+    }
+
     private function data(): ShareCreateData
     {
         $data             = new ShareCreateData();

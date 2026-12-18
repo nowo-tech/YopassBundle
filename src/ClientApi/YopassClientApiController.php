@@ -36,9 +36,9 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use Throwable;
 
-use function array_slice;
+use function array_filter;
+use function array_values;
 use function ceil;
-use function count;
 use function ctype_digit;
 use function in_array;
 use function is_int;
@@ -206,21 +206,14 @@ final readonly class YopassClientApiController
         $pageSize = $this->pageSize();
         $viewer   = new UserRefSecurityUser($call->principal->userRef());
         $subject  = $call->principal->creatorId();
-        if ($state === 'any') {
-            $result = $this->lister->list($viewer, $pageSize, $page, [], $subject);
-            $shares = $result['shares'];
-            $total  = $result['total'];
-        } else {
-            // The lister has no state filter: the person's whole list, filtered and paged here (one query either way).
-            $all = [];
-            foreach ($this->lister->list($viewer, 0, 1, [], $subject)['shares'] as $share) {
-                if ((ShareView::fromShare($share, $now)->state === ShareView::STATE_ACTIVE) === ($state === 'active')) {
-                    $all[] = $share;
-                }
-            }
-            $total  = count($all);
-            $shares = $pageSize > 0 ? array_slice($all, ($page - 1) * $pageSize, $pageSize) : $all;
-        }
+        // ZMT-M3: the state is filtered in the query (one page loaded); a host override that ignores it only ever
+        // yields shorter pages, because a row in the other state is dropped here.
+        $result = $this->lister->list($viewer, $pageSize, $page, [], $subject, $state === 'any' ? null : $state, $now);
+        $total  = $result['total'];
+        $shares = $state === 'any' ? $result['shares'] : array_values(array_filter(
+            $result['shares'],
+            static fn (SecureShare $share): bool => (ShareView::fromShare($share, $now)->state === ShareView::STATE_ACTIVE) === ($state === 'active'),
+        ));
 
         $visible = [];
         foreach ($shares as $share) {

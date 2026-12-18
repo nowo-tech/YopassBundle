@@ -92,6 +92,10 @@ shares are not exposed.
 | `DELETE` | `/shares/{id}` | write | `204` |
 | `POST` | `/logout` | any token | `204` for any presented token (no oracle) |
 
+`state=active|inactive` is filtered in the repository query: one page is loaded and `total` / `last_page` count the
+shares in that state (before the context policy's `includes()`, so an upper bound). A host list listener that overrides
+the list receives the state (see [CONFIGURATION.md](CONFIGURATION.md)).
+
 Any share the token may not see (another person's, another context, refused by the host's access rules, unknown) is
 the same `404 not_found`. A principal without `canWrite` gets `403 insufficient_scope` on every write before any body is
 read; without `canRead`, on the read routes.

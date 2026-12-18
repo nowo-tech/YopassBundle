@@ -27,7 +27,7 @@ use function preg_match;
 /**
  * Doctrine MongoDB ODM implementation for MongoDB deployments.
  */
-final readonly class DoctrineMongoShareRepository implements ShareRepositoryInterface, CreatorIdShareRepositoryInterface, CiphertextBlankingShareRepositoryInterface
+final readonly class DoctrineMongoShareRepository implements ShareRepositoryInterface, CreatorIdShareRepositoryInterface, CiphertextBlankingShareRepositoryInterface, StateFilteringShareRepositoryInterface
 {
     use ResolvesDocumentManagerTrait;
 
@@ -182,6 +182,38 @@ final readonly class DoctrineMongoShareRepository implements ShareRepositoryInte
             ->execute();
 
         // execute() returns a cursor iterator, not an array (array_map() threw a TypeError before 1.16).
+        return $this->exactShares($documents, $value);
+    }
+
+    /**
+     * 2.5.0 (ZMT-M3): counts the creator's active or inactive shares at `$now` in the query.
+     */
+    public function countByCreatorInState(object $creator, bool $active, DateTimeImmutable $now): int
+    {
+        $value  = $this->creator($creator);
+        $result = $this->inState($this->creatorQuery($value), $active, $now)
+            ->count()
+            ->getQuery($this->exactOptions($value))
+            ->execute();
+
+        return is_int($result) ? $result : 0;
+    }
+
+    /**
+     * 2.5.0 (ZMT-M3): one page of the creator's active or inactive shares at `$now`, newest first, filtered and cut in
+     * the query (only the page is loaded).
+     */
+    public function findByCreatorInStatePaginated(object $creator, bool $active, DateTimeImmutable $now, int $limit, int $offset): array
+    {
+        $value = $this->creator($creator);
+        /** @var iterable<SecureShareDocument> $documents */
+        $documents = $this->inState($this->creatorQuery($value), $active, $now)
+            ->sort('createdAt', 'desc')
+            ->limit($limit)
+            ->skip($offset)
+            ->getQuery($this->exactOptions($value))
+            ->execute();
+
         return $this->exactShares($documents, $value);
     }
 
@@ -360,6 +392,26 @@ final readonly class DoctrineMongoShareRepository implements ShareRepositoryInte
     private function creatorQuery(object|string $value): Builder
     {
         return $this->dm()->createQueryBuilder(SecureShareDocument::class)->field('creator')->equals($value);
+    }
+
+    /**
+     * 2.5.0 (ZMT-M3): restricts a query to the shares active at `$now` (not revoked, not expired, a read left) or to
+     * every other share.
+     */
+    private function inState(Builder $builder, bool $active, DateTimeImmutable $now): Builder
+    {
+        if ($active) {
+            $builder->field('revokedAt')->equals(null);
+            $builder->field('expiresAt')->gt($now);
+            $builder->field('readsLeft')->gt(0);
+
+            return $builder;
+        }
+        $builder->addOr($builder->expr()->field('revokedAt')->notEqual(null));
+        $builder->addOr($builder->expr()->field('expiresAt')->lte($now));
+        $builder->addOr($builder->expr()->field('readsLeft')->lte(0));
+
+        return $builder;
     }
 
     /**

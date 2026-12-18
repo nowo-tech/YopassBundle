@@ -442,6 +442,14 @@ share, and every old share by the `nowo:yopass:purge-old-shares` command (schedu
 
 `ShareListQueryEvent` carries the requested page: `getPage()`, `getPageSize()` (0 = not paginated), `getOffset()`,
 `isPaginated()`. An `overrideList($shares, $total)` listener should return that page only and the overall total.
+Since 2.5.0 the client API's filtered list (`?state=active|inactive`) also sets `getState()` (`active`, `inactive`,
+or null for every share) and `getStateInstant()`: an override must then return only the shares in that state at that
+instant (active = not revoked, `expiresAt` after the instant, a read left), one page of them, and their total. The API
+drops any row in the other state, so an override that ignores the state shows short pages, never a wrong row. The
+bundle's ORM and MongoDB repositories filter by state in the query (`StateFilteringShareRepositoryInterface`); a
+custom repository without that interface is scanned in pages of 50, at most `ShareLister::STATE_SCAN_CAP` (1000)
+shares, newest first, and the filtered answer then covers those shares only: implement the interface to page in the
+query with an exact total.
 
 `ShareDeleteAllEvent::getSubject()` (default: the viewer) is what `ShareRepositoryInterface::removeAllByCreator()`
 receives. Only the viewer or another instance of `nowo_yopass.user_class` is accepted as subject (same rule for

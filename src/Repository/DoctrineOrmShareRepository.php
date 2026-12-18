@@ -34,7 +34,7 @@ use function preg_match;
 /**
  * Doctrine ORM implementation for PostgreSQL, MySQL, MariaDB, SQLite, SQL Server, Oracle, etc.
  */
-final readonly class DoctrineOrmShareRepository implements ShareRepositoryInterface, MaxReadsRaisingShareRepositoryInterface, ExpirationExtendingShareRepositoryInterface, CreatorIdShareRepositoryInterface, ShareSummaryRepositoryInterface, RevokingShareRepositoryInterface, CiphertextBlankingShareRepositoryInterface
+final readonly class DoctrineOrmShareRepository implements ShareRepositoryInterface, MaxReadsRaisingShareRepositoryInterface, ExpirationExtendingShareRepositoryInterface, CreatorIdShareRepositoryInterface, ShareSummaryRepositoryInterface, RevokingShareRepositoryInterface, CiphertextBlankingShareRepositoryInterface, StateFilteringShareRepositoryInterface
 {
     use ResolvesEntityManagerTrait;
 
@@ -254,6 +254,48 @@ final readonly class DoctrineOrmShareRepository implements ShareRepositoryInterf
     }
 
     /**
+     * 2.5.0 (ZMT-M3): counts the creator's active or inactive shares at `$now` in the query.
+     */
+    public function countByCreatorInState(object $creator, bool $active, DateTimeImmutable $now): int
+    {
+        $value = $this->creator($creator);
+        if ($this->mapsCreatorById() && is_string($value)) {
+            return count($this->exactIds($value, null, false, [$active, $now]));
+        }
+
+        return (int) $this->inState($this->em()->createQueryBuilder()->select('COUNT(s.id)')->from(SecureShare::class, 's'), $active, $now)
+            ->andWhere('s.creator = :creator')
+            ->setParameter('creator', $value)
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
+    /**
+     * 2.5.0 (ZMT-M3): one page of the creator's active or inactive shares at `$now`, newest first, filtered and cut in
+     * the query (only the page is loaded).
+     */
+    public function findByCreatorInStatePaginated(object $creator, bool $active, DateTimeImmutable $now, int $limit, int $offset): array
+    {
+        $value = $this->creator($creator);
+        if ($this->mapsCreatorById() && is_string($value)) {
+            return $this->exactPage($value, $limit, $offset, [$active, $now]);
+        }
+
+        /** @var list<SecureShare> $shares */
+        $shares = $this->inState($this->em()->createQueryBuilder()->select('s')->from(SecureShare::class, 's'), $active, $now)
+            ->andWhere('s.creator = :creator')
+            ->setParameter('creator', $value)
+            ->orderBy('s.createdAt', 'DESC')
+            ->addOrderBy('s.id', 'DESC')
+            ->setFirstResult(max(0, $offset))
+            ->setMaxResults(max(0, $limit))
+            ->getQuery()
+            ->getResult();
+
+        return $shares;
+    }
+
+    /**
      * Deletes the shares of the given user created before a date; returns the number removed.
      */
     public function removeByCreatorOlderThan(object $creator, DateTimeImmutable $before): int
@@ -367,6 +409,19 @@ final readonly class DoctrineOrmShareRepository implements ShareRepositoryInterf
             ->andWhere('s.revokedAt IS NOT NULL OR s.expiresAt <= :now OR s.readsLeft <= 0')
             ->setParameter('empty', '')
             ->setParameter('now', $now);
+    }
+
+    /**
+     * 2.5.0 (ZMT-M3): restricts `s` to the shares active at `$now` (not revoked, not expired, a read left) or to every
+     * other share. The builder must not have a `where` yet.
+     */
+    private function inState(QueryBuilder $builder, bool $active, DateTimeImmutable $now): QueryBuilder
+    {
+        return $builder
+            ->where($active
+                ? 's.revokedAt IS NULL AND s.expiresAt > :stateNow AND s.readsLeft > 0'
+                : '(s.revokedAt IS NOT NULL OR s.expiresAt <= :stateNow OR s.readsLeft <= 0)')
+            ->setParameter('stateNow', $now);
     }
 
     /**
@@ -607,17 +662,21 @@ final readonly class DoctrineOrmShareRepository implements ShareRepositoryInterf
 
     /**
      * Id mapping (LQ-Y-L1): ids of the shares whose stored creator id is exactly `$creatorId` (optionally created
-     * before a date).
+     * before a date; 2.5.0: optionally only those active or inactive at an instant, ZMT-M3).
+     *
+     * @param array{bool, DateTimeImmutable}|null $state active (true) or inactive (false), and the instant
      *
      * @return list<string>
      */
-    private function exactIds(string $creatorId, ?DateTimeImmutable $before = null, bool $newestFirst = false): array
+    private function exactIds(string $creatorId, ?DateTimeImmutable $before = null, bool $newestFirst = false, ?array $state = null): array
     {
         $query = $this->em()->createQueryBuilder()
             ->select('s.id AS id', 's.creator AS creator')
-            ->from(SecureShare::class, 's')
-            ->where('s.creator = :creator')
-            ->setParameter('creator', $creatorId);
+            ->from(SecureShare::class, 's');
+        if ($state !== null) {
+            $this->inState($query, $state[0], $state[1]);
+        }
+        $query->andWhere('s.creator = :creator')->setParameter('creator', $creatorId);
         if ($before instanceof DateTimeImmutable) {
             $query->andWhere('s.createdAt < :before')->setParameter('before', $before);
         }
@@ -643,11 +702,13 @@ final readonly class DoctrineOrmShareRepository implements ShareRepositoryInterf
      * re-checked with `===` first, then the page is sliced and loaded by primary key, so rows of a look-alike creator
      * (`AbC`, `abc `) that a folding collation returns never take the place of the creator's own shares.
      *
+     * @param array{bool, DateTimeImmutable}|null $state 2.5.0: active (true) or inactive (false), and the instant
+     *
      * @return list<SecureShare>
      */
-    private function exactPage(string $creatorId, int $limit, int $offset): array
+    private function exactPage(string $creatorId, int $limit, int $offset, ?array $state = null): array
     {
-        $ids = array_slice($this->exactIds($creatorId, null, true), max(0, $offset), max(0, $limit));
+        $ids = array_slice($this->exactIds($creatorId, null, true, $state), max(0, $offset), max(0, $limit));
         if ($ids === []) {
             return [];
         }

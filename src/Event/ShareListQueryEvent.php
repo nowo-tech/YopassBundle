@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Nowo\YopassBundle\Event;
 
+use DateTimeImmutable;
+use InvalidArgumentException;
 use Nowo\YopassBundle\Entity\SecureShare;
 use Nowo\YopassBundle\Service\ShareLister;
 use Symfony\Component\Security\Core\User\UserInterface;
 use Symfony\Contracts\EventDispatcher\Event;
 
+use function in_array;
 use function intdiv;
 
 use const PHP_INT_MAX;
@@ -25,11 +28,22 @@ use const PHP_INT_MAX;
  *
  * {@see getPage()} / {@see getPageSize()} / {@see getOffset()} expose the requested page so an override can query
  * only that page (page size 0 = no pagination: return every share).
+ *
+ * 2.5.0 (ZMT-M3): the client API's filtered list (`?state=active|inactive`) sets {@see getState()} and
+ * {@see getStateInstant()}. An override must then return only the shares in that state at that instant (active: not
+ * revoked, `expiresAt` after the instant, a read left), one page of them, and their total; the API drops any row in
+ * the other state, so an override that ignores the state shows short pages, never a wrong row.
  */
 final class ShareListQueryEvent extends Event
 {
     /** Highest page number honoured; larger values are clamped (no offset overflow, no 500 on ?page=PHP_INT_MAX). */
     public const MAX_PAGE = 1_000_000;
+
+    /** 2.5.0: {@see getState()} for the active shares only. */
+    public const STATE_ACTIVE = 'active';
+
+    /** 2.5.0: {@see getState()} for the inactive (revoked, expired or consumed) shares only. */
+    public const STATE_INACTIVE = 'inactive';
 
     /** @var list<SecureShare>|null */
     private ?array $overrideShares = null;
@@ -48,6 +62,9 @@ final class ShareListQueryEvent extends Event
      * @param int $pageSize Shares per page (0 = no pagination)
      * @param int $page 1-based page number
      * @param array<string, mixed> $filters Data of the host filter form ({@see ShareListFiltersEvent}; empty without fields)
+     * @param string|null $state 2.5.0: `active` or `inactive`: only the shares in this state at `$stateInstant` (null: every share)
+     *
+     * @throws InvalidArgumentException when a state is given without an instant, or is unknown
      */
     public function __construct(
         private readonly UserInterface $viewer,
@@ -55,7 +72,12 @@ final class ShareListQueryEvent extends Event
         int $pageSize = 0,
         int $page = 1,
         private readonly array $filters = [],
+        private readonly ?string $state = null,
+        private readonly ?DateTimeImmutable $stateInstant = null,
     ) {
+        if ($state !== null && (!$stateInstant instanceof DateTimeImmutable || !in_array($state, [self::STATE_ACTIVE, self::STATE_INACTIVE], true))) {
+            throw new InvalidArgumentException('A list state must be "active" or "inactive" and come with its instant.');
+        }
         $this->pageSize = max(0, $pageSize);
         $maxPage        = $this->pageSize > 0 ? min(self::MAX_PAGE, intdiv(PHP_INT_MAX, $this->pageSize)) : 1;
         $this->page     = min(max(1, $page), max(1, $maxPage));
@@ -91,6 +113,24 @@ final class ShareListQueryEvent extends Event
     public function isPaginated(): bool
     {
         return $this->pageSize > 0;
+    }
+
+    /**
+     * 2.5.0 (ZMT-M3): the state the list is filtered on (`active`, `inactive`), or null for every share.
+     *
+     * @return string|null `active`, `inactive` or null
+     */
+    public function getState(): ?string
+    {
+        return $this->state;
+    }
+
+    /**
+     * 2.5.0 (ZMT-M3): the instant {@see getState()} is computed for (null without a state).
+     */
+    public function getStateInstant(): ?DateTimeImmutable
+    {
+        return $this->stateInstant;
     }
 
     /**

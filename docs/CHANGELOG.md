@@ -94,8 +94,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - The client encrypts locally: `POST /shares` takes the share envelope v1 ([PAYLOAD.md](PAYLOAD.md)), checked
     strictly by the new `Nowo\YopassBundle\Envelope\ShareEnvelopeV1` and stored in its canonical form; members that
     could carry secret material answer `422 forbidden_field`; `413` on the canonical envelope (`max_payload_bytes`).
-  - Required `Idempotency-Key` on create (optional on the other writes), with a new store (table / collection
-    `<table_prefix>client_idempotency`, see UPGRADING); one share per key under concurrency (`409 CONFLICT_001`
+  - Required `Idempotency-Key` on create (optional on the other writes), with a new store (table / collection named
+    like the shares table: `table_prefix` without its trailing `_`, then `_client_idempotency`, so
+    `yopass_client_idempotency` by default; see UPGRADING); one share per key under concurrency (`409 CONFLICT_001`
     otherwise), removed by the purge command and by erasure.
   - Rate limits (`client_api.limits.*`: per IP 300, per token 60, writes 30, creates per person 10, logout 10 per
     minute; `symfony/rate-limiter`), published in `/options`.
@@ -114,6 +115,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shares empty the stored ciphertext (both drivers); the row stays until retention.
 - **Damaged envelopes** (Q-YC-17): the public consume refuses a stored ciphertext that is not a valid envelope without
   spending a read (`422 {"status":"damaged"}`).
+- **List filtered by state in the query**: `ShareListQueryEvent::getState()` / `getStateInstant()` and
+  `ShareLister::list()`'s `$state` / `$now` arguments (optional), and `StateFilteringShareRepositoryInterface`
+  (implemented by the ORM and MongoDB repositories), so the client API's `?state=active|inactive` loads one page with an
+  exact total. A custom repository without the interface is scanned in pages, at most 1000 shares.
 - **Docs**: [API.md](API.md), [PAYLOAD.md](PAYLOAD.md) (with the frozen SHA-256 of `tests/vectors/yopass-v1.json`).
 - **Demo**: device tokens for the client API (`YOPASS_DEMO_API_TOKEN`), and Playwright round trips (key and password
   mode) and refusals.
