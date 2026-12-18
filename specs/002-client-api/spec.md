@@ -1,57 +1,81 @@
 # Feature Specification: client API for device tokens (2.5.0)
 
 **Feature Branch**: `spec/client-api`
-**Created**: 2026-12-18
-**Status**: Draft — waiting for the owner's answers to [Q-YC-1 … Q-YC-16](#open-questions-for-the-owner)
-**Package**: `nowo-tech/yopass-bundle` (current release 2.4.0; this spec targets **2.5.0**, a minor: every addition is
-off by default and no public signature changes)
+**Created**: 2026-12-18 · **Revised**: 2026-12-18 (client contract points Q-SEC-1 … 30, envelope correction, owner
+decisions OD-2 / OD-9, web password trim bug)
+**Status**: Draft — waiting for the owner's answers to [Q-YC-1 … Q-YC-17](#open-questions-for-the-owner)
+**Package**: `nowo-tech/yopass-bundle` (current release 2.4.0; this spec targets **2.5.0**, a minor: the API is off by
+default and no public signature changes; a **2.4.1** patch for the web password bug is proposed in
+[Q-YC-16](#q-yc-16--241-patch-for-the-web-password-bug))
 **Input**: host request YP-CLIENT-API (2026-12-18): "a stateless bearer API so a native client holding a device token
-can share a secret like the web does; the plaintext and the key never reach the server".
+can share a secret like the web does; the plaintext and the key never reach the server". Client contract points
+Q-SEC-1 … 30 (desktop client plan, 2026-12-18), answered in [§Q-SEC map](#q-sec-map).
 **House references**: ChatKitBundle client API v1 (`src/ClientApi`, `docs/API.md`, `docs/openapi/chat-client-v1.yaml`,
-`specs/003-client-api-v1`); the house API versioning rule (`/<segment>/v<N>`); REQ-RUNTIME-003 (safe writes under
-contention, [`docs/CONCURRENCY.md`](../../docs/CONCURRENCY.md)); REQ-ARCH-001 rule 3 (framework-free ports).
+`specs/003-client-api-v1`); the house API versioning rule (`/<segment>/v<N>`); REQ-RUNTIME-003
+([`docs/CONCURRENCY.md`](../../docs/CONCURRENCY.md)); REQ-ARCH-001 rule 3 (framework-free ports).
 **Plan**: [`plan.md`](plan.md) · **Tasks**: [`tasks.md`](tasks.md) · **Payload contract**:
-[`payload-contract.md`](payload-contract.md) · **Test vectors**: [`vectors/test-vectors.json`](vectors/test-vectors.json)
+[`payload-contract.md`](payload-contract.md) · **Test vectors (release gate)**:
+[`tests/vectors/yopass-v1.json`](../../tests/vectors/yopass-v1.json)
 
 ---
 
 ## Summary
 
-A versioned, stateless JSON API at **`<client_api.prefix>/yopass/v1`** (default prefix `/api`, so `/api/yopass/v1`) for
-native clients that hold a host-issued bearer token (a desktop app, a CLI). It offers what the manage page offers,
-minus anything that would hand out a ciphertext:
-
-- the create options;
-- the share list (metadata only, with the actions this viewer may take);
-- create from a **client-encrypted** payload;
-- show one share's metadata, extend, revoke and delete.
+A versioned, stateless JSON API at **`<client_api.prefix>/yopass/v1`** (default `/api/yopass/v1`) for native clients
+holding a host-issued bearer token. It offers what the manage page offers, minus anything that would hand out a
+ciphertext: the options, the share list (metadata only, with this viewer's actions), create from a
+**client-encrypted envelope**, show one share, extend, revoke, delete, and logout.
 
 The bundle issues and stores no token. The host validates each token through a **principal resolver port** and names
-the tenant per request through an optional **context policy port**. The access rules are the web's: the configured
-`YopassAccessPolicyInterface` and the `nowo_yopass.share_access_check` event. The API is **off** (no route at all)
-until the host names a resolver.
+the tenant per request through a **context policy port**; the "shared with" choice comes through an **audience port**.
+The access rules are the web's (`YopassAccessPolicyInterface`, `nowo_yopass.share_access_check`). The API is **off**
+(no route at all) until the host names a resolver.
 
-The share format does not change. An API share is byte-for-byte the share the web create would have stored, so the
-existing reveal page (`/share/{id}#decrypt_key=…`) opens it in any browser. The format is written down as a contract
-in [`payload-contract.md`](payload-contract.md), with test vectors computed with php-sodium and checked against the
-bundle's own JS library.
+The share format does not change: the API takes the web's own envelope `{"v":1,"mode",…,"box"}`, validates it
+strictly, and stores its canonical bytes, so the existing reveal page opens an API share in any browser. The format is
+a written contract ([`payload-contract.md`](payload-contract.md)) with shared test vectors that gate every release.
 
 ---
 
-## What exists today (2.4.0) and what this spec builds on
+## Owner decisions already taken (2026-12-18, host D-20261218-03, client decisions OD-1 … 14)
+
+- **OD-2 — Password mode has no direct link.** The client shows the plain share link and tells the person to send the
+  password by another channel. The API needs nothing about fragments for password mode: it returns the plain `url` in
+  both modes and never builds a link with key material.
+- **OD-9 — Password rules on the client.** The client refuses a password with leading or trailing white space and one
+  under 8 characters. The server never sees the password and cannot enforce either; a minimum length on the web is
+  [Q-YC-15](#q-yc-15--minimum-password-length-on-the-web).
+- **Web password trim bug — direction decided: refuse surrounding white space on create.** See
+  [§Web password bug](#web-password-bug-found-while-writing-this-spec); only the release vehicle and the rescue of
+  existing shares remain open ([Q-YC-16](#q-yc-16--241-patch-for-the-web-password-bug)).
+
+---
+
+## What exists today (2.4.0)
 
 | Found in 2.4.0 | Consequence for this spec |
 |---|---|
-| Manage routes are HTML and session-based: create (`POST /tools/yopass/create`, CSRF + `Sec-Fetch-Site` same-origin, optional JSON answer), extend (JSON, `X-CSRF-TOKEN`), revoke / delete / delete-all (CSRF forms), preview (JSON, **returns the ciphertext** to the creator) | A device token has nothing to call; preview and delete-all must stay off the API |
-| The browser encrypts with libsodium `crypto_secretbox_easy` and stores a JSON **envelope** `{"v":1,"mode":"key"\|"password","salt"?,"box"}` in `ciphertext`; `box` = standard base64 (with padding) of `nonce ‖ secretbox`; the key travels only in `#decrypt_key=` (base64url without padding); password mode derives the key with Argon2id (interactive limits) and a 16-byte salt kept in the envelope | The API takes the parts (`mode`, `box`, `salt`) and builds the same envelope itself (FR-YC-020); the reveal page reads `mode` from the stored envelope, so it must be exact |
-| The web create validates only: `ciphertext` non-blank and ≤ `max_ciphertext_bytes` (default 700 000), `payloadKind` ∈ `text`/`file`, `expiresIn` and `maxReads` from the configured options. No shape check of the ciphertext | The API adds a strict shape check (FR-YC-021 – FR-YC-024); the web create is unchanged |
-| `ShareCommandsInterface` / `ShareQueryInterface` (2.1.0) are id-based ports with stable error codes (`ShareCommandException`, `ShareExtendException`) | The API controllers call the same services; error codes are reused |
-| Access: `YopassAccessPolicyInterface` (`canAccess`, `canCreate`, `canList`, `canRevoke` on a `UserRef`) + `ShareAccessGuardInterface::canManageId()` with the `ShareAccessCheckEvent` (owner by default, listeners may grant or deny per action `view` / `preview` / `extend` / `revoke` / `delete`) | The API asks exactly these, with a `UserRef` built from the principal |
-| List scope: `ShareLister` dispatches `share_list_query` / `share_list_result` (hosts scope lists to a tenant or audience there) | The API lists through the same lister and events |
-| Lifecycle events (`share_created`, `share_extended`, `share_revoked`, `share_deleted`) carry metadata and actor ids only | They gain an optional *client origin* (channel, context, audience, token id) — FR-YC-060 |
-| No rate limit on the web create; a per-IP fixed-window limiter on the public show / consume only | The API brings its own budgets (FR-YC-050) |
-| `YopassConflictListener` maps lock conflicts on the bundle's controllers to 409 `CONFLICT_001` / `CONFLICT_002` | It covers the API controller too, in the API's error shape (FR-YC-043) |
-| The *audience* (who besides the creator may see a share) is not a bundle concept: a host adds it with a form type extension and its own listeners | The API gets an optional **audience port** (FR-YC-030) instead of a bundle-side audience model |
+| Manage routes are HTML and session-based: create (`POST /tools/yopass/create`, CSRF + `Sec-Fetch-Site`), extend (JSON + `X-CSRF-TOKEN`), revoke / delete / delete-all (CSRF forms), preview (JSON, **returns the ciphertext** to the creator) | A device token has nothing to call; preview and delete-all stay off the API |
+| The browser stores a JSON **envelope** in `ciphertext`: `{"v":1,"mode":"key","box":…}` or `{"v":1,"mode":"password","salt":…,"box":…}`; `box` = standard padded base64 of `nonce(24) ‖ mac(16) ‖ cipher`; the inner plaintext is `{"kind":"text","text":…}` (`yopass-crypto.ts` `encryptPayload`) | The API's `payload` **is** this envelope; `mode` is read from it (FR-YC-020 – 026) |
+| `PublicShareController::show()` reads `mode` from the stored envelope to render a key or a password input; a non-JSON ciphertext is treated as a legacy key-mode box | The stored envelope must be exact; the API stores its canonical re-encoding |
+| The web create validates only `ciphertext` non-blank and ≤ `max_ciphertext_bytes` (700 000), `payloadKind`, `expiresIn` / `maxReads` choices; no shape check | The API adds the strict check; the web create is unchanged apart from the password fix |
+| `ShareCreateData::resolveExpiresAt()` silently falls back to the first option for an unknown id; `ShareCommands::create()` refuses it (`invalid_expiration`) | The API goes through `ShareCommands` (no silent fallback) |
+| The public consume spends a read **before** the browser decrypts; the reveal controller calls `consume` again on every click of *Reveal* | A format mismatch or a wrong password burns a read (§Release gate, Q-YC-16, Q-YC-17) |
+| Access: `YopassAccessPolicyInterface` + `ShareAccessGuardInterface::canManageId()` with `ShareAccessCheckEvent` (actions `view`, `preview`, `extend`, `revoke`, `delete`) | Asked by the API with a `UserRef` built from the principal |
+| List scope: `ShareLister` with `share_list_query` / `share_list_result` | The API lists through the same lister and events |
+| Lifecycle events carry metadata and actor ids | They gain an optional client origin (channel, token id, context, audience) |
+| No rate limit on the web create | The API brings its own budgets |
+| `YopassConflictListener` maps lock conflicts to 409 `CONFLICT_001` / `CONFLICT_002` | It covers the API controller in the API's error shape |
+| Revoke, the last read and expiry keep the ciphertext until retention deletes the row | [Q-YC-14](#q-yc-14--blank-the-ciphertext-when-a-share-can-no-longer-be-read) |
+
+### Web password bug (found while writing this spec)
+
+`yopass-create-controller.ts` (around line 250) encrypts with `this.customPasswordTarget.value` **as typed**;
+`share-reveal-controller.ts` (line 232) decrypts with `this.passwordTarget.value.trim()`. A password with leading or
+trailing white space derives a different key on reveal: the share can **never** be revealed, and each attempt spends a
+read (the reveal calls `consume` again on every click). Existing shares created with such a password are unrevealable
+today. Decided direction: the web create refuses a password with surrounding white space (the OD-9 rule). Fix details
+and release vehicle: [Q-YC-16](#q-yc-16--241-patch-for-the-web-password-bug).
 
 ---
 
@@ -59,61 +83,54 @@ bundle's own JS library.
 
 ### User Story 1 — Share a secret from a device (Priority: P1)
 
-A person uses a desktop app paired with the host (device token with write access). They type a secret, pick an expiry
-and a number of reads, and create. The app encrypts locally, posts only the encrypted box, gets back the share URL
-without a fragment, adds `#decrypt_key=<key>` itself and copies the link. The recipient opens it in any browser once.
+A person on a paired desktop (token with write access) types a secret, picks an expiry and a number of reads, and
+creates. The client encrypts locally, posts the envelope, gets the share row with the plain `url`, adds
+`#decrypt_key=<key>` itself (key mode) and copies the link. The recipient opens it in any browser once.
 
 **Independent test**: API create with a locally kept key, then the web reveal page shows the plaintext; a second open
 shows "consumed".
 
 **Acceptance scenarios**:
 
-1. **Given** a principal with `write`, **when** it posts `{mode: "key", box, expiresIn: "24h", maxReads: 1}`, **then** it
-   gets `201` with the share's metadata, `url` and `path`, and the stored `ciphertext` equals the canonical envelope of
-   that box.
-2. **Given** the same body with a `secret`, `plaintext`, `key` or `password` field, **then** `422
-   secret_material_refused`, nothing stored, the value never echoed or logged.
-3. **Given** a malformed `box` (URL-safe alphabet, missing padding, whitespace, under 41 decoded bytes), **then** `422
-   invalid_payload`.
+1. **Given** a principal with write access, **when** it posts `{payload: <key-mode envelope>, expiry: "24h",
+   max_reads: 1}` with an `Idempotency-Key`, **then** `201` with the share row, `url` and `public_path`, and the
+   stored `ciphertext` equals the canonical envelope.
+2. **Given** the same body with a `secret`, `plaintext`, `key`, `password`, `decrypt_key` or `mode` member, **then**
+   `422 forbidden_field`, nothing stored, the value never echoed or logged.
+3. **Given** any `invalid` payload of the test vectors, **then** `422 invalid_payload`.
+4. **Given** the same `Idempotency-Key` and body again, **then** the same `201` answer (no second share).
 
 ### User Story 2 — Password mode (Priority: P2)
 
-The person picks a password instead of a generated key. The app derives the key with Argon2id and a random salt and
-posts `{mode: "password", salt, box}`. The link carries no key; the recipient types the password on the reveal page.
-Offered only while `sharing.allow_custom_password` is true (see [Q-YC-6](#q-yc-6--password-mode-through-the-api)).
+The person picks a password (≥ 8 characters, no surrounding white space: OD-9). The client derives the key with
+Argon2id, posts the password-mode envelope, and shows the plain link with "send the password separately" (OD-2).
 
-### User Story 3 — Manage shares from the device (Priority: P2)
+### User Story 3 — Manage from the device (Priority: P2)
 
-The app lists the shares the person may see in the request's context, as the web list shows them (own shares, plus
-what the host's list listeners add), with the actions allowed per row. The person extends, revokes or deletes one. A
-share the person may not act on answers `404`, never `403`.
+The client lists the shares the person may see in the request's context (the web list), with the actions allowed per
+row, and extends, revokes or deletes one. A share the person may not act on is `404`, never `403`.
 
-### User Story 4 — Permission lost after pairing (Priority: P2)
+### User Story 4 — Read-only device (Priority: P2)
 
-The host switches the module off for the person (plan, instance switch, role). The resolver throws
-`YopassModuleForbiddenException`; every route answers `403 module_forbidden`. The app hides the module but keeps its
-token. A revoked token answers `401 invalid_token`, and the app signs out.
+A token approved without write access lists shares only: `/options` says `can_create: false`, every row's actions are
+false, and create, extend, revoke and delete answer `403 insufficient_scope`.
 
-### User Story 5 — Host integrator (Priority: P3)
+### User Story 5 — Permission lost after pairing, sign-out (Priority: P2)
 
-An integrator turns the API on with a resolver (and optionally a context policy and an audience policy), imports the
-route loader, adds a stateless firewall, and gets the OpenAPI document and the payload contract to hand to client
-developers.
+The host switches the module off: `403 module_forbidden` everywhere, the client hides the module and keeps its token. A
+revoked token is `401 invalid_token`. `POST /logout` revokes the presented token.
 
 ### Edge cases
 
-- The API is off: every path under the prefix is unrouted (`404` from the router); nothing is registered.
-- Bearer header missing, blank, not `Bearer`, or longer than 4096 bytes: `401 invalid_token`.
-- A cookie session alone (no Bearer header): `401` (the API never reads the session).
-- Context header malformed (`invalid_context`, 400), required but missing (`context_required`, 400), refused by the
-  policy (`context_forbidden`, 403), sent while no policy exists (`context_forbidden`, 403).
-- Share id in the path that is not a usable share id (`ShareCriteria::isUsableShareId()` false): `404`, same body as
-  an unknown id.
-- Body larger than the cap, not JSON, a JSON array or scalar, nested objects: refused before any work (413 / 400 / 422).
-- Two concurrent revokes or deletes of one share: one writes and dispatches the event, the other answers the state
-  after the first (revoke) or `404` (delete).
-- A lock conflict mid-write: `409 conflict` with `code: CONFLICT_001` and `Retry-After` when nothing was committed.
-- `expiresIn` / `maxReads` missing on create: the configured defaults, as the web form.
+- API off: no route under the prefix (router 404).
+- Bearer missing, blank, not `Bearer`, over 4096 bytes: `401 invalid_token`. A cookie session alone: `401`.
+- Context header malformed (400 `invalid_context`), missing (400 `context_required`), refused (403
+  `context_forbidden`), sent without a policy (403 `context_forbidden`).
+- Path id not a usable share id: same `404` as unknown.
+- Body over the cap, not JSON, not an object: 413 / 400 / 400.
+- Concurrent revoke / delete of one share: one writes and dispatches the event; the other answers the state after it
+  (revoke) or `404` (delete).
+- Lock conflict mid-write: `409 conflict` + `CONFLICT_001` + `Retry-After` when nothing committed.
 
 ---
 
@@ -121,338 +138,369 @@ developers.
 
 ### Activation and routing
 
-- **FR-YC-001**: Configuration root `nowo_yopass.client_api` (the bundle has no profiles; this is the equivalent of
-  ChatKit's per-profile `client_api`). Keys: `principal_resolver` (service id, default `null`), `context_policy`
-  (default `null`), `audience_policy` (default `null`), `prefix` (default `/api`), `context_header` (default
-  `X-Yopass-Context`), `module_name` (default `yopass`), `limits.*` (FR-YC-050). The API is **off** while
-  `principal_resolver` is `null`.
-- **FR-YC-002**: Routes come from a route loader type `nowo_yopass_client_api` (the host imports it once). While the
-  API is off, the loader adds no route. Path prefix `<prefix>/yopass/v1`, exposed as the container parameter
-  `%nowo_yopass.client_api.v1_path_prefix%` so the host's stateless firewall follows it.
-- **FR-YC-003**: Route **allowlist**. The loader registers exactly these seven routes and nothing else:
+- **FR-YC-001** Configuration `nowo_yopass.client_api` (the bundle has no profiles): `principal_resolver` (service id,
+  default `null`), `context_policy`, `audience_policy`, `token_revoker` (all optional), `prefix` (default `/api`),
+  `context_header` (default `X-Yopass-Context`; a host sets its shared header), `module_name` (default `yopass`),
+  `idempotency_ttl` (default `24 hours`), `limits.*`. Off while `principal_resolver` is `null`.
+- **FR-YC-002** Route loader type `nowo_yopass_client_api`; no route while off. Prefix `<prefix>/yopass/v1`, exposed
+  as `%nowo_yopass.client_api.v1_path_prefix%`. The bundle registers nothing else under `<prefix>/yopass*`, now or
+  later; a v2 would be `<prefix>/yopass/v2` (Q-SEC-3).
+- **FR-YC-003** Route **allowlist**, exactly these eight routes:
 
-  | Method | Path | Scope | Policy feature | Share action |
+  | Method | Path | Needs | Policy feature | Share action |
   |---|---|---|---|---|
   | `GET` | `/options` | read | `access` | — |
-  | `GET` | `/shares` | read | `access` + `list` | per row: `extend` / `revoke` / `delete` (for `actions`) |
+  | `GET` | `/shares` | read | `access` + `list` | per row: `extend` / `revoke` / `delete` |
   | `POST` | `/shares` | write | `access` + `create` | — |
   | `GET` | `/shares/{id}` | read | `access` + `list` | `view` |
   | `POST` | `/shares/{id}/extend` | write | `access` + `revoke` | `extend` |
   | `POST` | `/shares/{id}/revoke` | write | `access` + `revoke` | `revoke` |
   | `DELETE` | `/shares/{id}` | write | `access` + `revoke` | `delete` |
+  | `POST` | `/logout` | a token the resolver accepts | — | — |
 
-  `extend` and `delete` use the policy feature `revoke`, as the web routes do (2.4.0 `ShareManageController`).
-- **FR-YC-004**: **Not exposed**, by construction (no route): the creator preview (`/tools/yopass/{id}/preview`, it
-  returns the ciphertext), *delete all*, the created page, the access log listing, file shares. A test asserts that no
-  route under the prefix matches them.
-- **FR-YC-005**: Bearer only. The API never reads the session, cookies or CSRF tokens; the host gives the path a
-  stateless firewall with `security: false` (documented, as ChatKit). No CORS.
+  `{id}` is the share's UUID. `extend` and `delete` use the policy feature `revoke` as the web does; the host's
+  delete permission is enforced per share through the access event (action `delete`). No `PUT`, `PATCH` or other
+  method (405).
+- **FR-YC-004** **Not exposed**, by construction: the creator preview (returns the ciphertext), delete-all, the created
+  page, the access log, file shares. A test asserts no route under the prefix matches them.
+- **FR-YC-005** Bearer only: no session, cookie or CSRF. The host gives the path a stateless firewall with
+  `security: false`. No CORS. No realtime channel in v1 (Q-SEC-24): clients refresh on open, on a context switch,
+  after their own actions and on focus.
 
 ### Ports (host-implemented, framework-free)
 
 - **FR-YC-010** `YopassClientPrincipalResolverInterface::resolve(string $bearer, YopassClientRequest $request):
-  ?YopassClientPrincipal` — asked on **every** request, before any share data is read, with the token as sent (trimmed,
-  1–4096 bytes). `YopassClientRequest` carries the method, path, client IP and the raw context header only (no other
-  header, no cookie, no body). `null` → `401 invalid_token` (`WWW-Authenticate: Bearer error="invalid_token"`): unknown,
-  expired, revoked, another client family, a disabled or deleted account. The bundle never stores a token or a
-  principal across requests.
-- **FR-YC-011** `YopassClientPrincipal` (readonly value):
-  - `userId` — the person, as a creator id (`CreatorId` rules: non-empty, ≤ 128 bytes, no whitespace / control /
-    invisible characters). It is the creator of new shares and the `UserRef` id for the policy and the guard.
-  - `tokenId` — a stable, non-secret id of the token (`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`); keys the per-token
-    budget and the audit events. Never the secret.
-  - `canRead`, `canWrite` — the host maps its own scope names to these flags (see [Q-YC-1](#q-yc-1--scopes-flags-and-the-error-code)).
-    `canWrite` without `canRead` is treated as no access to read routes.
-  - `channel` — a short label of the client family for audits, `^[a-z][a-z0-9._-]{0,31}$` (for example `desktop`,
-    `cli`). Not shown to clients.
-  - `contextKey` — the tenant the token is bound to at approval, or `null` (same pattern as `tokenId`).
-  - `identifier`, `roles` — optional; fill the `UserRef` handed to `YopassAccessPolicyInterface`
-    (see [Q-YC-9](#q-yc-9--the-access-policy-without-a-security-token)).
-  The constructor refuses values that break these patterns (InvalidArgumentException: a host bug, 500).
-- **FR-YC-012** `YopassModuleForbiddenException` — "the token is valid but this person may not use the module now"
-  (plan, switch, role). The resolver throws it **only after** it validated the token (never for an unknown token: no
-  oracle). Every route answers `403 {ok: false, error: "module_forbidden", message: "Secret sharing is not available
-  for this account.", module: <client_api.module_name>, request_id}`, no `WWW-Authenticate`. The token's budget is spent
-  first. The client keeps its token.
-- **FR-YC-013** `YopassClientContextPolicyInterface` (optional), every method called per request:
-  - `contextsFor(principal): list<YopassClientContext{key, label}>` — for `GET /options`;
-  - `allows(principal, contextKey): bool` — false → `403 context_forbidden`;
-  - `includes(principal, contextKey, ShareView): bool` — a share outside the context is left out of lists and answers
-    `404` directly. Applied after the access guard, as a final filter.
-  Rules copied from ChatKit (audits ZBW-L1, ZBW-L3): with a policy the header is required unless the token is bound;
-  a bound token may omit it, and if sent it must equal the bound key; `allows()` is asked for bound tokens too; a bound
-  token **without** a policy is refused (`403 context_forbidden`, reason `context_unverifiable`); without a policy a
-  request naming a context is refused. Key syntax 1–128 of `[A-Za-z0-9._:-]` starting alphanumeric.
-- **FR-YC-014** The checked call (`YopassClientCall{principal, contextKey}`) is stored as a request attribute
-  (`_nowo_yopass_client`) and is readable through `YopassClientCallAccessor::current(): ?YopassClientCall` (reads the
-  main request each time; holds no state). Host listeners that scope lists or grant access per tenant
-  (`share_list_query`, `share_access_check`) read the tenant from it on API requests instead of their web
-  session context. The API never writes the person's web context.
+  ?YopassClientPrincipal` — asked on **every** request with the token as sent (1–4096 bytes); `YopassClientRequest`
+  carries method, path, client IP and the raw context header only. `null` → `401 invalid_token`
+  (`WWW-Authenticate: Bearer error="invalid_token"`): unknown, expired, revoked, another client family, a disabled or
+  deleted account. Nothing is cached across requests.
+- **FR-YC-011** `YopassClientPrincipal` (readonly):
+  - `userId` — the person, as a creator id (`CreatorId` rules);
+  - `tokenId` — stable, non-secret (`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`); keys budgets, idempotency and audits;
+  - `canRead`, `canWrite` — the host maps its scope names (e.g. a `…:read` / `…:write` pair) to these flags;
+  - `channel` — `^[a-z][a-z0-9._-]{0,31}$` (e.g. `desktop`), for audits only;
+  - `contextKey` — the tenant the token is bound to, or `null`;
+  - `identifier`, `roles` — optional, fill the `UserRef` given to the policy (Q-YC-7).
+- **FR-YC-012** `YopassModuleForbiddenException` — the token is valid but the module is closed to the person now. The
+  resolver throws it only after it validated the token (no oracle). Every route except logout answers
+  `403 {"ok":false,"error":"module_forbidden","message":"Secret sharing is not available for this account.","module":<module_name>,"request_id":…}`,
+  no `WWW-Authenticate`; the token's budget is spent first; the client keeps its token.
+- **FR-YC-013** `YopassClientContextPolicyInterface` (optional): `contextsFor(principal)`, `allows(principal,
+  contextKey)`, `includes(principal, contextKey, ShareView)`, each per request. With a policy the context header is
+  **required on every route** except logout, bound tokens included (`400 context_required`, never a default), and a
+  bound token's header must equal its bound key (Q-YC-13). `allows()` false → `403 context_forbidden`. `includes()`
+  false → the share is left out of lists and is `404` directly. A bound token without a policy, or a header without a
+  policy → `403 context_forbidden` (fail closed). Key syntax 1–128 of `[A-Za-z0-9._:-]`, alphanumeric first.
+- **FR-YC-014** The checked call `YopassClientCall{principal, contextKey, audienceFilter}` is a request attribute
+  (`_nowo_yopass_client`), readable through `YopassClientCallAccessor::current()` (reads the main request each time).
+  Host listeners on `share_list_query` / `share_access_check` read the tenant from it on API requests instead of their
+  web session context. The API never writes the person's web context.
+- **FR-YC-015** `YopassClientTokenRevokerInterface` (optional) — `revoke(YopassClientPrincipal)`, used by `POST
+  /logout` (Q-YC-11).
+- **FR-YC-016** `YopassClientAudiencePolicyInterface` (optional, Q-YC-3):
+  - `choices(YopassClientCall): list<YopassClientAudience{value, label, kind, extra}>` and `defaultChoice(call):
+    ?string` — the web form's choices in this context. `extra` is a map of host scalars flattened into the JSON object
+    (e.g. `project_uuid`); it cannot override `value`, `label`, `kind`.
+  - `describe(YopassClientCall, list<ShareView>): array<string shareId, YopassClientShareLabels{sharedWith?,
+    creatorId?, creatorName?}>` — one batched call per page; `creatorId` is the **host's** public id of the person
+    (the bundle's stored creator id is never sent).
+  - The bundle stores no audience. A create `audience` must equal one of `choices()` byte for byte (else `422
+    invalid_field`, `field: audience`); missing → `defaultChoice()`. The chosen value reaches the host on
+    `share_created` (client origin), where the host persists it as it does for the web form. A list `audience` filter
+    is validated the same way and handed to the host's list listener through `YopassClientCall::$audienceFilter`.
+  - Without the port: `audience_choices: []`, `default_audience: null`, rows `shared_with: null`; an `audience` field or
+    filter is `422` / `400 invalid_field`.
 
-### Audience (optional port)
+### Payload (FR-YC-020 – FR-YC-026)
 
-- **FR-YC-030** `YopassClientAudiencePolicyInterface` (optional; see [Q-YC-4](#q-yc-4--audience-model)):
-  - `choices(YopassClientCall): list<YopassClientAudience{key, label, default}>` — the audience choices of this person
-    in this context (the web form's choices);
-  - `describe(YopassClientCall, list<ShareView>): array<string shareId, YopassClientShareLabels{audienceKey?,
-    audienceLabel?, creatorLabel?}>` — one batched call per list page (constant query count).
-  The bundle stores no audience. On create, `audience` must equal one of `choices()` byte for byte (else `422
-  invalid_audience`); missing → the choice flagged `default`, else none. The chosen key reaches the host on the
-  `share_created` event's client origin (FR-YC-060), where the host persists it as it does for the web form.
-  Without the port: `options.audiences` is `[]`, rows carry `audience: null`, and an `audience` field is refused
-  (`422 unsupported_field`).
+- **FR-YC-020** `payload` is the **envelope string** of [`payload-contract.md`](payload-contract.md) §6. There is no
+  `mode` member in the body: the mode is the envelope's (Q-SEC-5).
+- **FR-YC-021** Strict envelope check, `422 invalid_payload` on any failure: a JSON object; members exactly `v`,
+  `mode`, `box`, plus `salt` if and only if `mode` is `password`; no duplicate member; `v` is the JSON number `1`;
+  `mode` ∈ `key` | `password`. Legacy bare boxes are refused.
+- **FR-YC-022** `box` decoded with `sodium_base642bin(…, SODIUM_BASE64_VARIANT_ORIGINAL)` (standard alphabet, padding
+  required, no white space), re-encoded and compared (canonical), decoded length ≥ **41** (Q-YC-5).
+- **FR-YC-023** `salt` (password mode) decoded the same way, exactly 16 bytes.
+- **FR-YC-024** The stored `ciphertext` is the bundle's canonical re-encoding (`json_encode` with
+  `JSON_UNESCAPED_SLASHES`, member order `v`, `mode`, `salt`?, `box`) — byte-identical to what the web writes.
+  Envelope longer than `max_ciphertext_bytes` (= `/options` `max_payload_bytes`) → `413 payload_too_large`.
+- **FR-YC-025** Password mode while `sharing.allow_custom_password` is false → `422 invalid_field` (`field: payload`,
+  `reason: password_mode_disabled`) (Q-YC-4).
+- **FR-YC-026** The server never sees, accepts or stores a key, a key hash, a password, a password hint or a secret
+  length (Q-SEC-20). Text only: the share's payload kind is `text`; there is no `kind` member.
 
 ### Endpoints and exact JSON
 
-All bodies are JSON (`application/json; charset=utf-8`). Every answer carries `Cache-Control: no-store, private`,
-`Pragma: no-cache`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and `X-Request-Id`. Dates are
-RFC 3339 with offset (`DateTimeInterface::ATOM`). Keys are camelCase (house client-API style, see
-[Q-YC-8](#q-yc-8--json-field-names-and-the-body-shape)).
+All bodies `application/json; charset=utf-8`; field names snake_case (Q-YC-6). Every answer carries `Cache-Control:
+no-store, private`, `Pragma: no-cache`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and
+`X-Request-Id`. Dates are RFC 3339 in UTC with `Z` (`2026-12-18T10:00:00Z`).
 
-**Share row** (`ShareRow`, used by every share answer):
+- **FR-YC-030 Member names**: no member, at any depth, whose name lower-cased without `_` and `-` equals `token`,
+  `accesstoken`, `refreshtoken`, `sessiontoken`, `idtoken`, `bearer`, `secret`, `clientsecret`, `apikey`, `jwt`,
+  `password`, or `ticket` with a string value (the client scrubs those to `null`, Q-SEC-19). A test walks every answer
+  of the OpenAPI examples and the functional tests.
+
+**Share row** (`ShareRow`, every share answer):
 
 ```json
 {
   "id": "6f1c2b9e-3d4a-4f5b-8c6d-7e8f9a0b1c2d",
-  "createdAt": "2026-12-18T10:00:00+00:00",
-  "expiresAt": "2026-12-19T10:00:00+00:00",
-  "maxReads": 1,
-  "readsLeft": 1,
+  "created_at": "2026-12-18T10:00:00Z",
+  "expires_at": "2026-12-19T10:00:00Z",
+  "revoked_at": null,
+  "max_reads": 1,
+  "reads_left": 1,
   "state": "active",
-  "revokedAt": null,
-  "kind": "text",
-  "own": true,
-  "creator": { "label": "Ana" },
-  "audience": { "key": "project:42", "label": "Ops" },
+  "shared_with": { "value": "project:3f9a…", "label": "Ops", "kind": "project" },
+  "creator": { "id": "u_81c2…", "name": "Ana", "is_me": true },
   "url": "https://host.example/share/6f1c2b9e-3d4a-4f5b-8c6d-7e8f9a0b1c2d",
-  "actions": { "extend": true, "revoke": true, "delete": false }
-}
-```
-
-- `state` ∈ `active` | `expired` | `consumed` | `revoked` (`ShareView::$state`).
-- `own` — the principal is the creator (constant-time id compare, as `canManageId()`).
-- `creator` / `audience` — from `describe()`; `null` without the audience port or when the host gives no label. The
-  creator's id is never sent.
-- `url` — the public share URL, absolute, **without any fragment or query**, generated by the router (route
-  `public_show`, honouring `route_prefix` and extra placeholders). See [Q-YC-10](#q-yc-10--url-on-list-rows).
-- `actions` — `ShareAccessGuardInterface::canManageId()` for `extend`, `revoke`, `delete`, each AND the policy's
-  `canRevoke` AND the principal's `canWrite`. `preview` is never reported.
-- Never present: `ciphertext`, `box`, `salt`, any key, the creator id, the access log.
-
-**FR-YC-040 `GET /options`** — the API's `me`: what this principal may do in this context.
-
-```json
-{
-  "apiVersion": 1,
-  "context": "org:9b2f…",
-  "contexts": [ { "key": "personal", "label": "Personal" }, { "key": "org:9b2f…", "label": "Acme" } ],
-  "scopes": { "read": true, "write": true },
-  "features": {
-    "list": true, "create": true, "extend": true, "revoke": true, "delete": true,
-    "passwordMode": true, "audience": true, "files": false
-  },
-  "expirations": [
-    { "id": "1h", "label": "1 hour", "default": true },
-    { "id": "24h", "label": "24 hours", "default": false },
-    { "id": "7d", "label": "7 days", "default": false }
-  ],
-  "maxReads": { "options": [1, 3, 10], "default": 1 },
-  "audiences": [ { "key": "personal", "label": "Only me", "default": true }, { "key": "project:42", "label": "Ops", "default": false } ],
-  "limits": { "maxEnvelopeBytes": 700000, "minBoxBytes": 41, "maxSecretChars": 524288, "maxBodyBytes": 704096 },
-  "encryption": {
-    "envelopeVersion": 1,
-    "modes": ["key", "password"],
-    "defaultMode": "key",
-    "keyFragmentParam": "decrypt_key",
-    "embedKeyInUrl": { "allowed": true, "default": false }
+  "actions": {
+    "extend": { "expiry_options": ["24h", "7d"], "max_reads_options": [3, 10] },
+    "revoke": true,
+    "delete": false
   }
 }
 ```
 
-- `features.create` = policy `canCreate` ∧ `canWrite`; `extend`/`revoke`/`delete` = policy `canRevoke` ∧ `canWrite`
-  (per-share answers still come from the guard); `list` = policy `canList` ∧ `canRead`; `passwordMode` =
-  `sharing.allow_custom_password`; `files` is always `false` in v1.
-- `expirations` / `maxReads` — `shares.expiration_options`, `shares.max_reads_options`, the defaults (runtime settings
-  of 2.3 honoured, per request). Labels are the bundle's translations (`yopass.expires.<id>`) in the request locale
-  (`Accept-Language` negotiated against the bundle's seven locales, fallback `en`).
-- `limits.maxEnvelopeBytes` = `max_ciphertext_bytes`; `maxSecretChars` = `max_secret_chars` (a client-side limit the
-  server cannot check); `minBoxBytes` = 41 (FR-YC-022).
-- `encryption.defaultMode` from `sharing.default_encryption` (`auto` → `key`), `embedKeyInUrl` from
-  `sharing.allow_embed_in_url` / `default_embed_in_url` (the client decides whether to show the link with the key).
+- `state` ∈ `active` | `expired` | `consumed` | `revoked` (`ShareView::$state`). Every state is listed until retention
+  removes the row. No `mode`, no payload kind, no ciphertext, no box, no salt, no access log.
+- `shared_with`, `creator.id`, `creator.name` — from `describe()`; `null` without the port. `creator.is_me` — the
+  bundle's constant-time id compare (always present).
+- `url` — absolute, generated by the router for the public show route (the host's configured path and host), no
+  query, no fragment (Q-YC-8).
+- `actions` — each `false` unless the principal `canWrite` **and** the policy `canRevoke` **and** the guard grants the
+  action for this share. `extend` is `false` or the options that would really extend now: expiry ids whose new expiry
+  (from now) is later than `expires_at`, max-reads options greater than `max_reads`; `false` when both lists are empty
+  or the share is revoked. `preview` is never reported.
 
-**FR-YC-041 `GET /shares?page=1&limit=50&state=any`** — `limit` 1–100 (default 50), `page` ≥ 1 (clamped as
-`ShareListQueryEvent::MAX_PAGE`), `state` ∈ `any` | `active` | `inactive` (default `any`). Runs `ShareLister` with the
-principal as viewer, so the host's `share_list_query` / `share_list_result` listeners scope it exactly as the web list
-(see [Q-YC-2](#q-yc-2--what-get-shares-lists)); then the context policy's `includes()`.
-
-```json
-{ "shares": [ ShareRow, … ], "page": 1, "limit": 50, "total": 12, "hasMore": false }
-```
-
-A page may hold fewer rows than `limit` when `includes()` drops some (documented, as ChatKit). Query count constant
-in the page size (one `describe()` call, guard checks without per-row queries beyond what the web list does).
-
-**FR-YC-042 `POST /shares`** — body (flat JSON object, no other field):
+**FR-YC-040 `GET /options`** — the API's `me`:
 
 ```json
 {
-  "mode": "key",
-  "box": "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXYbgSu5SwrNKx9GpZ6esONjE1PhBUNZkQ5C0UGRyrdtO6Uj4gT3l9q4unUK+araM8u0YadM7Vp3AtKW4AEYEuTvDYRk/a",
-  "expiresIn": "24h",
-  "maxReads": 1,
-  "audience": "project:42"
+  "api_version": 1,
+  "context": "org:9b2f…",
+  "contexts": [ { "key": "personal", "label": "Personal" }, { "key": "org:9b2f…", "label": "Acme" } ],
+  "scopes": { "read": true, "write": true },
+  "can_list": true,
+  "can_create": true,
+  "can_extend": true,
+  "can_revoke": true,
+  "can_delete": true,
+  "modes": ["key", "password"],
+  "default_mode": "key",
+  "allow_custom_password": true,
+  "min_password_length": null,
+  "allow_embed_in_url": true,
+  "default_embed_in_url": false,
+  "show_remember_notice": true,
+  "expiry_options": [
+    { "id": "1h", "seconds": 3600, "label": "1 hour" },
+    { "id": "24h", "seconds": 86400, "label": "24 hours" },
+    { "id": "7d", "seconds": 604800, "label": "7 days" }
+  ],
+  "default_expiry": "1h",
+  "max_reads_options": [1, 3, 10],
+  "default_max_reads": 1,
+  "audience_choices": [
+    { "value": "personal", "label": "Only me", "kind": "personal" },
+    { "value": "project:3f9a…", "label": "Ops", "kind": "project", "project_uuid": "3f9a…" }
+  ],
+  "default_audience": "personal",
+  "max_payload_bytes": 700000,
+  "max_secret_chars": 524288,
+  "min_box_bytes": 41,
+  "envelope_version": 1,
+  "key_fragment_param": "decrypt_key",
+  "page_size": 20,
+  "server_logout": true,
+  "idempotency": { "create": "required", "other_writes": "optional", "ttl_seconds": 86400 },
+  "limits": { "per_ip_per_minute": 300, "per_token_per_minute": 60, "writes_per_token_per_minute": 30, "creates_per_person_per_minute": 10 }
 }
 ```
 
-Password mode adds `"salt": "EBESExQVFhcYGRobHB0eHw=="` and sets `"mode": "password"`. Optional `"kind": "text"`
-(only `text` in v1). Answer `201`, `Location: <prefix>/yopass/v1/shares/<id>`:
+- `can_list` = policy `canList` ∧ `canRead`; `can_create` = policy `canCreate` ∧ `canWrite`; `can_extend` /
+  `can_revoke` / `can_delete` = policy `canRevoke` ∧ `canWrite` (rows still decide per share).
+- `modes` lists `password` only while `allow_custom_password` is true; `default_mode` from `default_encryption`
+  (`auto` → `key`). `allow_embed_in_url` / `default_embed_in_url` concern key mode only (OD-2).
+- `min_password_length`: `null` unless Q-YC-15 adds a setting.
+- `expiry_options[].seconds` = the interval measured from now. Labels: the bundle's translations
+  (`yopass.expires.<id>`) negotiated from `Accept-Language`, fallback `en`.
+- `max_payload_bytes` = `max_ciphertext_bytes`; `max_secret_chars` = `max_secret_chars` (client-side only);
+  `page_size` = `shares.list_page_size`. Values follow the 2.3 runtime settings on every request.
+
+**FR-YC-041 `GET /shares?page=1&state=any&audience=…`** — `page` ≥ 1 (clamped), `state` ∈ `any` | `active` |
+`inactive`, optional `audience` (FR-YC-016). Newest first. `ShareLister` with the principal as viewer (the host's list
+listeners scope it exactly as the web list, Q-YC-1), then `includes()`, then `describe()` once.
+
+```json
+{ "items": [ ShareRow ], "page": 1, "last_page": 1, "total": 12, "page_size": 20 }
+```
+
+A page may hold fewer rows than `page_size` when `includes()` drops some. Query count constant in the page size.
+
+**FR-YC-042 `POST /shares`** — header `Idempotency-Key` (Q-YC-10); body, a flat JSON object:
 
 ```json
 {
-  "share": ShareRow,
-  "url": "https://host.example/share/6f1c2b9e-3d4a-4f5b-8c6d-7e8f9a0b1c2d",
-  "path": "/share/6f1c2b9e-3d4a-4f5b-8c6d-7e8f9a0b1c2d",
-  "keyFragmentParam": "decrypt_key"
+  "payload": "{\"v\":1,\"mode\":\"key\",\"box\":\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXYbgSu5SwrNKx9GpZ6esONjE1PhBUNZkQ5C0UGRyrdtO6Uj4gT3l9q4unUK+araM8u0YadM7Vp3AtKW4AEYEuTvDYRk/a\"}",
+  "expiry": "24h",
+  "max_reads": 1,
+  "audience": "project:3f9a…"
 }
 ```
 
-The client builds the direct link as `url + "#decrypt_key=" + base64url(key)` (key mode only). The answer never echoes
-the box. Processing order (each step refuses before the next runs):
+`201`, `Location: <prefix>/yopass/v1/shares/<id>`, body = the `ShareRow` plus `"public_path": "/share/<id>"`. A replay
+with the same key and body answers `201` again with the share's **current** row (`Idempotent-Replayed: true` header).
+Processing order, each step refusing before the next:
 
-1. **FR-YC-020 Raw body**: `Content-Type` must be `application/json` (else `415 unsupported_media_type`); body ≤
-   `max_ciphertext_bytes + 4096` bytes, checked on `Content-Length` and on the bytes read (else `413
-   body_too_large`); valid JSON, a JSON object, depth ≤ 2 (else `400 invalid_json`).
-2. **FR-YC-021 Secret material**: if any top-level key, compared case-insensitively after removing `_` and `-`, is one
-   of `secret`, `plaintext`, `text`, `key`, `decryptkey`, `decryptionkey`, `password`, `passphrase`, `data`, `file`,
-   `content` → `422 secret_material_refused`. Nothing is stored, logged, echoed or put in an event; the refusal event
-   carries the code only. Then any other key outside `mode`, `box`, `salt`, `expiresIn`, `maxReads`, `audience`,
-   `kind` → `422 unsupported_field` (with `field` = the key name only when it matches `^[A-Za-z][A-Za-z0-9_]{0,31}$`).
-3. **FR-YC-022 Payload shape**: `mode` ∈ `key` | `password` (else `422 invalid_mode`); `password` while
-   `allow_custom_password` is false → `422 password_mode_disabled`. `box` is a string decoded with
-   **`sodium_base642bin($box, SODIUM_BASE64_VARIANT_ORIGINAL)`** (standard alphabet, `=` padding required, no
-   whitespace, no ignore characters), re-encoded and compared with the input (canonical form only), decoded length ≥
-   **41** (24-byte nonce + 16-byte MAC + at least one plaintext byte) → else `422 invalid_payload`. Note: PHP's
-   `base64_decode($s, true)` accepts missing padding and line breaks and must not be used (checked while writing this
-   spec, see `vectors/test-vectors.json` `invalid`).
-4. **FR-YC-023 Salt**: password mode requires `salt`, same decoding rules, exactly 16 decoded bytes
-   (`crypto_pwhash_SALTBYTES`); key mode refuses a `salt` → `422 invalid_payload`.
-5. **FR-YC-024 Envelope**: the bundle builds `{"v":1,"mode":"key","box":…}` or
-   `{"v":1,"mode":"password","salt":…,"box":…}` with `json_encode(…, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)`, key
-   order as shown — byte-identical to what `yopass-crypto.ts` (`JSON.stringify`) produces. Envelope length >
-   `max_ciphertext_bytes` → `422 ciphertext_too_large`.
-6. **Options**: `expiresIn` (missing → `shares.default_expiration`) and `maxReads` (missing →
-   `shares.default_max_reads`) must be configured values (`422 invalid_expiration` / `invalid_max_reads`; a non-integer
-   `maxReads` is `invalid_max_reads`, never coerced); `kind` other than `text` → `422 file_not_supported`; `audience`
-   per FR-YC-030.
-7. **Write**: `ShareCommands` path (retention purge of the creator's old shares first, then the insert, as the web
-   create since 1.21.0), creator = `CreatorId(principal.userId)`, payload kind `text`.
+1. **Raw body**: `Content-Type: application/json` (else `415 unsupported_media_type`); ≤ `max_ciphertext_bytes + 4096`
+   bytes on `Content-Length` and on the bytes read (else `413 payload_too_large`); valid JSON, an object, depth ≤ 2
+   (else `400 invalid_json`).
+2. **Forbidden members** (`422 forbidden_field`, `field` = the member name when it matches
+   `^[A-Za-z][A-Za-z0-9_-]{0,31}$`, never its value): any member whose name, lower-cased without `_` / `-`, is
+   `secret`, `plaintext`, `text`, `key`, `decryptkey`, `decryptionkey`, `password`, `passphrase`, `passwordhint`,
+   `hint`, `keyhash`, `length`, `mode`, `kind`, `data`, `file`, `content`; then any member outside `payload`,
+   `expiry`, `max_reads`, `audience`. Nothing is stored, logged or put in an event.
+3. **Idempotency** (Q-YC-10): missing or malformed key (`^[A-Za-z0-9_-]{16,128}$`) → `400 idempotency_key_required` /
+   `idempotency_key_invalid`; a key this token already used with another body hash → `422 idempotency_key_reused`;
+   same body → replay.
+4. **Payload**: FR-YC-020 – FR-YC-026.
+5. **Options**: `expiry` (missing → `default_expiry`) and `max_reads` (missing → `default_max_reads`; a JSON integer,
+   never coerced) must be configured values, else `422 invalid_field` with `field`; `audience` per FR-YC-016.
+6. **Write** through `ShareCommands::create()` (retention purge of the creator's old shares first, then the insert; no
+   silent fallback), creator `CreatorId(principal.userId)`, payload kind `text`, client origin attached.
 
-**FR-YC-044 `GET /shares/{id}`** — `{ "share": ShareRow }`. Unknown id, unusable id, guard refuses `view`, or
-`includes()` false → `404 not_found` (one body for all).
+**FR-YC-043 `GET /shares/{id}`** — the `ShareRow`. Unknown or unusable id, guard refuses `view`, `includes()` false →
+`404 not_found` (one body).
 
-**FR-YC-045 `POST /shares/{id}/extend`** — body `{"expiresIn"?: "7d", "maxReads"?: 3}` (at least one; same field
-rules as create, no other key → `422 unsupported_field`). `200 { "share": ShareRow }`. Refusals reuse
-`ShareExtendException` codes: `422 revoked`, `invalid_expiration`, `invalid_max_reads`, `max_reads_not_increased`,
-`expiration_not_extended`, `nothing_to_extend`; `not_found` (deleted meanwhile) → `404`.
+**FR-YC-044 `POST /shares/{id}/extend`** — body `{"expiry"?: "7d", "max_reads"?: 3}` (at least one; other members →
+`422 forbidden_field`); optional `Idempotency-Key`. `200` the `ShareRow`. The new expiry is computed from now.
+`ShareExtendException` mapping: `not_found` → `404 not_found`; `revoked` → `409 share_revoked`; `invalid_expiration` /
+`invalid_max_reads` → `422 invalid_field` (`field`); `nothing_to_extend` → `422 invalid_field` (`reason:
+nothing_to_extend`); `expiration_not_extended` / `max_reads_not_increased` → `409 not_extended` (`field`).
 
-**FR-YC-046 `POST /shares/{id}/revoke`** — no body (an empty object is accepted). `200 { "share": ShareRow }` with
-`state: "revoked"`. Idempotent: revoking a revoked share answers the same `200` and dispatches no event (2.1.1
-conditional write). Deleted meanwhile → `404`.
+**FR-YC-045 `POST /shares/{id}/revoke`** — no body (`{}` accepted); optional `Idempotency-Key`. `200` the row with
+`state: "revoked"`. Idempotent: a revoked share answers the same `200` and dispatches no event. The row stays until
+retention or delete.
 
-**FR-YC-047 `DELETE /shares/{id}`** — `204`, no body. A second delete, or one that lost the race, → `404`.
+**FR-YC-046 `DELETE /shares/{id}`** — optional `Idempotency-Key`. `204`, no body; refused by the host's delete rule
+(guard action `delete`) → `404`; a second delete → `404` (with the same `Idempotency-Key` → `204` replay).
 
-**FR-YC-048** For every share route the order is: guard (`canManageId()` with the route's action) → context
-`includes()` → command. A refusal at either check is the same `404` as an unknown id, and is audited (reason
-`not_found`). There is no `403` per share.
+**FR-YC-047 `POST /logout`** (Q-YC-11) — `204` for any presented token, valid or not (no oracle); only a token the
+resolver accepts (or answers with `YopassModuleForbiddenException`) reaches the revoker; no scope or context check;
+per-IP and a per-token logout budget; `401` only without a Bearer header. Without a revoker: `204` and
+`/options.server_logout: false`.
+
+**FR-YC-048** Share routes check, in this order: guard (`canManageId()` with the route's action) → `includes()` →
+command. Any refusal is the same `404`, audited (reason `not_found`). No `403` per share.
+
+### Read-only principals (Q-SEC-25)
+
+- **FR-YC-049** A principal without `canWrite`: `/options` `scopes.write: false` and `can_create`, `can_extend`,
+  `can_revoke`, `can_delete` all `false`; every row's `actions` all `false`; `POST /shares`, extend, revoke and
+  `DELETE` answer `403 insufficient_scope` (`WWW-Authenticate: Bearer error="insufficient_scope"`) before any body
+  parsing, idempotency or write budget. A principal without `canRead` gets the same `403` on the read routes.
 
 ### Errors
 
-- **FR-YC-090** Error envelope `{ "ok": false, "error": "<code>", "request_id": "<id>" }` (+ `message` and `module`
-  for `module_forbidden`, `code` for 409, `field` for `unsupported_field` when safe). `X-Request-Id` on every answer:
-  an incoming 8–128 `[A-Za-z0-9._-]` value is kept, else a random one; when the host registers
-  `CorrelationIdProviderInterface` (nowo-tech/correlation-contract) its id wins. Error bodies never contain submitted
-  values.
+- **FR-YC-090** Envelope `{"ok": false, "error": "<code>", "request_id": "<id>"}`, plus `field` / `reason` where noted,
+  `code` on 409 conflicts, `message` and `module` on `module_forbidden`. `X-Request-Id` on every answer: an incoming
+  8–128 `[A-Za-z0-9._-]` value is kept, else a random one; a registered `CorrelationIdProviderInterface` wins. No error
+  body carries a submitted value.
 
 | Status | Codes |
 |---|---|
-| 400 | `invalid_json`, `invalid_context`, `context_required`, `invalid_page`, `invalid_limit`, `invalid_state` |
+| 400 | `invalid_json`, `invalid_context`, `context_required`, `invalid_field` (query parameters), `idempotency_key_required`, `idempotency_key_invalid` |
 | 401 | `invalid_token` (with `WWW-Authenticate`) |
-| 403 | `insufficient_scope` (with `WWW-Authenticate: Bearer error="insufficient_scope"`), `context_forbidden`, `module_forbidden`, `feature_forbidden` (the policy denies `list` / `create` / `revoke` for this person) |
+| 403 | `insufficient_scope` (with `WWW-Authenticate`), `context_forbidden`, `module_forbidden`, `feature_forbidden` (the policy denies `list` / `create` / `revoke` to this person) |
 | 404 | `not_found` |
 | 405 | a method the route does not take |
-| 409 | `conflict` (`code: CONFLICT_001`, `Retry-After`) / `conflict_committed` (`code: CONFLICT_002`, no `Retry-After`) |
-| 413 | `body_too_large` |
+| 409 | `conflict` (`code: CONFLICT_001`, `Retry-After`), `conflict_committed` (`code: CONFLICT_002`), `share_revoked`, `not_extended` |
+| 413 | `payload_too_large` |
 | 415 | `unsupported_media_type` |
-| 422 | `secret_material_refused`, `unsupported_field`, `invalid_mode`, `password_mode_disabled`, `invalid_payload`, `ciphertext_too_large`, `invalid_expiration`, `invalid_max_reads`, `file_not_supported`, `invalid_audience`; extend: `revoked`, `max_reads_not_increased`, `expiration_not_extended`, `nothing_to_extend` |
-| 429 | `rate_limited` (with `Retry-After`) |
+| 422 | `forbidden_field`, `invalid_payload`, `invalid_field`, `idempotency_key_reused` |
+| 429 | `rate_limited` (with `Retry-After` in seconds) |
 
-- **FR-YC-043 REQ-RUNTIME-003**: `YopassConflictListener` covers the API controller. A lock conflict (deadlock, lock
-  wait timeout, serialization failure, transient storage failure, lost savepoint) answers `409`:
-  - `{"ok":false,"error":"conflict","code":"CONFLICT_001","request_id":…}` + `Retry-After` when nothing of the request
-    committed — the client retries the same request;
-  - `{"ok":false,"error":"conflict_committed","code":"CONFLICT_002","request_id":…}` when part may have committed — the
-    client re-reads (`GET /shares/{id}` or the list) before retrying.
-  Relevant routes: create (the retention purge commits before the insert: a conflict on the insert after a purge is
-  `CONFLICT_002`; documented — the client lists before retrying so it never creates a second share it cannot see),
-  extend (atomic raise), revoke, delete. Reads never produce 409. `503` when the host configured the conflict policy
-  so (unchanged).
-- **FR-YC-049** Order of checks (as ChatKit's guard, audits ZDF-L1 / ZCG-L2): API on → per-IP budget → Bearer present →
-  resolver (module-forbidden: token budget, then 403) → per-token budget → scope (`insufficient_scope`) → context →
-  policy feature (`module_forbidden` for `canAccess` false, `feature_forbidden` for the rest) → write and create
-  budgets (writes only) → route. A token without `write` is refused before it spends any write budget.
+- **FR-YC-091 REQ-RUNTIME-003**: `YopassConflictListener` covers the API controller. `409 conflict` + `CONFLICT_001` +
+  `Retry-After` when nothing committed (retry the same request with the same `Idempotency-Key`); `409
+  conflict_committed` + `CONFLICT_002` when part may have committed (re-read before retrying). Create: the retention
+  purge commits before the insert, so a conflict on the insert after a purge is `CONFLICT_002`; with the idempotency
+  claim as the insert's first statement, a retry with the same key never creates a second share. Extend, revoke,
+  delete: the existing conditional writes. Reads never answer 409. `503` when the host configured the conflict policy
+  so.
+- **FR-YC-092** Check order: API on → per-IP budget → Bearer → resolver (module forbidden: token budget, then 403) →
+  per-token budget → read / write flag (`insufficient_scope`) → context → policy feature (`module_forbidden` for
+  `canAccess` false, `feature_forbidden` otherwise) → write and create budgets → route.
 
-### Rate limits
+### Rate limits (Q-SEC-17)
 
-- **FR-YC-050** Limiters (framework rate limiter, fixed window, cache pool shared across workers), defaults to be
-  confirmed in [Q-YC-3](#q-yc-3--rate-limits):
+- **FR-YC-050** Framework rate limiters (fixed window, cache pool shared across workers), published in `/options`
+  `limits` (numbers: Q-YC-2):
 
   | Budget | Default | Key |
   |---|---|---|
   | per IP (IPv4, IPv6 per /64), before the token | 300/min | `client_api.limits.per_ip_per_minute` |
-  | per token (`tokenId`) | 60/min | `client_api.limits.per_token_per_minute` |
+  | per token | 60/min | `client_api.limits.per_token_per_minute` |
   | per token, writes (create, extend, revoke, delete) | 30/min | `client_api.limits.writes_per_token_per_minute` |
-  | per person (`userId`), creates | 10/min | `client_api.limits.creates_per_person_per_minute` |
+  | per person, creates | 10/min | `client_api.limits.creates_per_person_per_minute` |
+  | per token, logout | 10/min | `client_api.limits.logout_per_token_per_minute` |
 
-  `0` disables one budget. A spent budget answers `429 rate_limited` with `Retry-After`. Behind a proxy the host sets
-  `trusted_proxies` for the API path (documented, ChatKit audit ZBW-I5).
+  `0` disables one budget. Spent → `429 rate_limited` + `Retry-After` (seconds). Behind a proxy the host sets
+  `trusted_proxies` for the API path.
 
-### Events and audit
+### Events and audit (Q-SEC-29)
 
-- **FR-YC-060** New readonly value `ShareClientOrigin{channel, tokenId, contextKey, audienceKey}` (all scalars, no
-  token). `ShareCreatedEvent`, `ShareExtendedEvent`, `ShareRevokedEvent` and `ShareDeletedEvent` gain
-  `getClientOrigin(): ?ShareClientOrigin` (null for web and console actions) and a convenience
-  `getChannel(): ?string`. Added as a trailing optional constructor argument (BC). The events stay metadata-only (no
-  ciphertext). The host writes "via <channel>" in its audit from it, and the chosen audience from `audienceKey`.
-  See [Q-YC-11](#q-yc-11--what-the-events-carry).
+- **FR-YC-060** `ShareClientOrigin{channel, tokenId, contextKey, audience}` (scalars) on `ShareCreatedEvent`,
+  `ShareExtendedEvent`, `ShareRevokedEvent`, `ShareDeletedEvent`: `getClientOrigin(): ?ShareClientOrigin` and
+  `getChannel(): ?string` (null for web and console), as a trailing optional constructor argument (BC). With the
+  existing getters (actor id, share id, expiry, max reads, old / new values) the host writes "actor, action, share,
+  expiry, max reads, audience, via <channel>, device <token id>". The events never carry the ciphertext, its length,
+  the client IP or the user agent.
 - **FR-YC-061** `YopassClientApiDeniedEvent{reason, tokenId?, userId?, ipPrefix?, route}` for every refusal from the
-  resolver step on, `404`s included (reason `not_found`), so probing leaves a trace. Never the token, the raw header, a
-  body value or a full IP (IPv4 /24, IPv6 /64).
-- **FR-YC-062** The bundle logs nothing about API bodies. Refusal logs (if any) carry the code and the request id only.
+  resolver step on, `404`s included; never the token, the raw header, a body value or a full IP (IPv4 /24, IPv6 /64).
+- **FR-YC-062** The bundle never logs API bodies.
 
-### Worker mode, concurrency, GDPR
+### Idempotency (Q-SEC-16, Q-YC-10)
 
-- **FR-YC-070** Stateless (FrankenPHP worker mode, kernel reset false): no principal, token, context, audience or
-  request data in a service property; the call lives in the request attributes; limiters in the cache pool. A worker
-  test serves two principals in two contexts for 500 rounds on one kernel, flips a grant and revokes a token mid-way,
-  and checks flat memory.
-- **FR-YC-071** Writes use the existing units of work (`ShareCommands`, `ShareExtender`, `ShareRevoker`,
-  `ShareDeleter`): no new transaction code. No new table, column or migration.
-- **FR-YC-072** GDPR: the API adds no stored personal data. Answers carry metadata only; `creator.label` comes from the
-  host and the creator id is never sent. Existing erasure (`deleteAllOf()`) and retention cover API shares. The denied
-  event carries an IP prefix, not an IP.
+- **FR-YC-065** New store `yopass_client_idempotency` (ORM table and MongoDB collection): `(token_id, key)` unique, body
+  SHA-256, route, share id, status, created at; rows older than `client_api.idempotency_ttl` are removed by the
+  existing purge command and opportunistically on create. The claim is the first statement of the create's unit of
+  work, so two concurrent requests with one key produce one share (REQ-RUNTIME-003). It holds no secret and no body.
+
+### Worker mode, GDPR
+
+- **FR-YC-070** Stateless (FrankenPHP worker mode, kernel reset false): nothing request-specific in service properties;
+  the call in request attributes; limiters in the cache pool. Worker test: two principals, two contexts, 500 rounds,
+  a grant flip and a logout mid-way, flat memory.
+- **FR-YC-071** Writes use the existing units of work; the only schema change is the idempotency store (FR-YC-065).
+- **FR-YC-072** GDPR: no new personal data beyond the idempotency rows (pseudonymous token id, a hash, a share id,
+  24 h). Answers carry metadata and host-supplied labels. Erasure (`deleteAllOf()`) also removes the person's
+  idempotency rows; retention and export unchanged. Denied events carry an IP prefix only.
 
 ### Documentation
 
-- **FR-YC-080** `docs/API.md` (turning it on, firewall, authentication, context, routes, errors, limits, worker mode,
-  implementing the ports), `docs/openapi/yopass-client-v1.yaml` (OpenAPI 3.1, kept in step with the routes by a test),
-  `docs/PAYLOAD.md` (the contract of [`payload-contract.md`](payload-contract.md) with the test vectors), and updates to
-  CONFIGURATION, USAGE (events), SECURITY, CONCURRENCY, FRANKENPHP-WORKER-AUDIT, UPGRADING (2.5.0) and CHANGELOG.
+- **FR-YC-080** `docs/API.md`, `docs/openapi/yopass-client-v1.yaml` (parity test), `docs/PAYLOAD.md` (from
+  [`payload-contract.md`](payload-contract.md)), and CONFIGURATION, USAGE, SECURITY (threat model; body logging MUST be
+  off on the API path; links with `#decrypt_key=` in clipboards and chat tools — Q-SEC-30), CONCURRENCY,
+  FRANKENPHP-WORKER-AUDIT, UPGRADING 2.5.0, CHANGELOG.
+
+### Release gate (shared test vectors)
+
+- **FR-YC-095** [`tests/vectors/yopass-v1.json`](../../tests/vectors/yopass-v1.json) is the single source of the share
+  format. **Both** the Vitest suite (`yopass-crypto.test.ts`: decrypt every vector, re-encrypt with the fixed nonce and
+  compare `box` and `envelope` byte for byte, derive `keyHex` in password mode) **and** PHPUnit (the envelope
+  validator accepts every vector and refuses every `invalid` case; the canonical re-encoding equals `envelope`;
+  `ShareEncryptionService` decrypts key-mode vectors; Argon2id gives `keyHex`; the size vectors hit the limit) read it.
+  A release is blocked when either suite fails, or when the file changes without a CHANGELOG entry (a format change is
+  an envelope `v` bump). Its SHA-256 is published in `docs/PAYLOAD.md` so clients can pin it.
+- **FR-YC-096** Reveal never spends a read on a share it cannot reveal by construction (Q-YC-17): the show page and
+  the consume refuse, without a consume, a stored ciphertext that is neither a valid v1 envelope nor a legacy box.
 
 ### Key entities
 
-- `YopassClientPrincipal`, `YopassClientRequest`, `YopassClientCall`, `YopassClientContext`, `YopassClientAudience`,
-  `YopassClientShareLabels`, `ShareClientOrigin` — readonly values, no entity or framework type in the ports.
-- No new persisted entity.
+- Values: `YopassClientPrincipal`, `YopassClientRequest`, `YopassClientCall`, `YopassClientContext`,
+  `YopassClientAudience`, `YopassClientShareLabels`, `ShareClientOrigin`.
+- Persisted: the idempotency record (FR-YC-065).
 
 ---
 
@@ -460,205 +508,239 @@ conditional write). Deleted meanwhile → `404`.
 
 ### Assets and trust boundaries
 
-- **Plaintext and key**: exist only on the client. The server must never receive them and never be able to derive
-  them. **Ciphertext**: stored by the bundle; handed out only by the public consume (once per read) — never by this
-  API. **Share metadata**: visible per the web's rules. **Device token**: host-owned.
+Plaintext and key exist only on the client. The ciphertext is stored by the bundle and handed out only by the public
+consume (once per read), never by this API. Share metadata is visible per the web's rules. Device tokens are the
+host's.
 
 ### Threats and mitigations
 
 | Threat | Mitigation |
 |---|---|
-| Server sees plaintext or key | The body is an allowlist of seven fields; secret-looking fields are refused first (`secret_material_refused`) and never logged; the API builds the envelope from `box`/`salt` only; the answer URL has no fragment; the server never builds a keyed link. What the server cannot verify: that the client really encrypted (a client could encrypt with a key it then leaks). That is the client's contract ([`payload-contract.md`](payload-contract.md)). Host side: the API path must be excluded from request-body logging (HttpLog or proxy) — documented as a MUST in API.md |
-| Ciphertext exfiltration with a stolen token | No route returns a ciphertext (preview not routed, FR-YC-004). A thief would still need the key, which never reached the server |
-| Token theft | Host-owned revocation, checked on every request (resolver per request, no cache). Damage bounded: metadata of visible shares, creating shares (rate-limited), revoking or deleting shares the person may manage (availability, audited with channel and token id). A read-only token (`canWrite` false) cannot change anything |
-| Enumeration of share ids | Ids are random UUID v4 (122 bits). Foreign, unknown, out-of-context and unusable ids all answer the same `404` body; every 404 is audited; per-IP and per-token budgets |
-| Oracle on token validity | Only a validated token can produce `module_forbidden` (resolver contract); everything else is `401` |
-| Replay of a request | Bearer over TLS only (host). Create is not idempotent in v1 ([Q-YC-12](#q-yc-12--idempotency-key-on-create)): a replay creates one more unreadable share (the replayer has no key), bounded by the create budget; revoke and delete are idempotent; extend refuses a non-increasing `maxReads` and recomputes expiry from now |
-| Size DoS | Body cap checked before reading (`Content-Length`) and while reading; JSON depth 2; decode only the two base64 fields with `sodium_base642bin`; no Argon2id on the server (the server never derives keys); per-IP budget before the resolver so a flood never reaches the host's token store |
-| CSRF / ambient authority | No cookie or session is read; a browser cannot attach the Bearer header cross-site without CORS, which is not enabled |
-| Context confusion (tenant A token reading tenant B) | Context checked per request by the host policy; bound tokens fail closed without a policy; `includes()` filters every share answer |
-| Weak password in password mode | The server cannot see it. Argon2id interactive (ops 2, mem 64 MiB) as the web; the contract documents it and the client should enforce a minimum length (CLIENT side) |
-| Header / log injection via ids | Path ids validated by `ShareCriteria::isUsableShareId()`; context keys and token ids by pattern; request ids by pattern |
+| Server sees plaintext or key | Body allowlist of four members; key / password / hint / length names refused first (`forbidden_field`) and never logged; the payload is checked as an envelope and stored as the bundle's own re-encoding; answers carry the plain URL only; the server never builds a keyed link. Not verifiable by the server: that the client really encrypted — the client's contract. Host: no request-body logging on the API path (documented MUST) |
+| Ciphertext exfiltration with a stolen token | No route returns a ciphertext (preview not routed) |
+| Token theft | Revocation checked on every request; read-only tokens change nothing; a write token can create (rate-limited), revoke or delete manageable shares (availability), all audited with channel and token id; logout revokes |
+| Enumeration | UUID v4 ids (122 random bits); foreign, unknown, out-of-context and unusable ids give one `404`, audited; per-IP and per-token budgets |
+| Oracle on token validity | Only a validated token produces `module_forbidden`; logout answers `204` for any token |
+| Replay | TLS (host). Create requires an `Idempotency-Key`: a replay returns the same share; revoke and delete are idempotent; extend refuses a non-increasing change (`not_extended`) |
+| Size DoS | Body cap before and while reading; JSON depth 2; only `box` / `salt` decoded, with `sodium_base642bin`; the server never runs Argon2id; per-IP budget before the resolver |
+| CSRF / ambient authority | No cookie or session read; no CORS |
+| Tenant confusion | Context required per request with a policy; bound tokens fail closed; `includes()` filters every share answer |
+| Client scrubbing hides fields | No member name collides with the client's credential names (FR-YC-030) |
+| Format mismatch burns the recipient's read | Shared vectors gate the release (FR-YC-095); the API refuses malformed envelopes; the show page refuses a malformed stored ciphertext before any consume (FR-YC-096); the web reveal keeps the consumed ciphertext for password retries (Q-YC-16) |
+| Weak password | Argon2id interactive as the web; clients refuse < 8 characters (OD-9); web minimum: Q-YC-15 |
+| Key in clipboard / chat previews | Documented in SECURITY; chat tools should not unfurl share links and should mask `#decrypt_key=` in previews (ChatKit side, outside this spec) |
 
 ### Worker-mode statelessness
 
-Nothing request-specific is kept in services (FR-YC-070). The accessor reads the request stack each time. The
-limiters are keyed by hashes of the token id, the person id and the IP prefix.
+FR-YC-070. The accessor reads the request stack each time; limiter keys are hashes of the token id, the person id and
+the IP prefix.
 
 ### GDPR
 
-No new personal data is stored. The API exposes metadata only and labels the host supplies. Erasure, retention and
-export of shares are unchanged. The denied event carries only pseudonymous ids and an IP prefix; the host decides its
-retention.
+FR-YC-072.
 
 ---
 
 ## Success Criteria *(mandatory)*
 
-### Measurable outcomes
-
-- **SC-001 Refusal tests** (functional, one test per row): API off (no route, 404 from the router); no Bearer, blank,
-  over 4096 bytes → 401; resolver `null` → 401; `module_forbidden` → 403 with `module`; read-only principal on each
-  write route → 403 `insufficient_scope`; policy denies `create` → 403 `feature_forbidden`; context missing / malformed
-  / refused / bound-without-policy → 400 / 400 / 403 / 403; foreign share (`view`, `extend`, `revoke`, `delete`) →
-  404; out-of-context share → 404; each secret-material field name (and its case / separator variants) → 422 with
-  nothing stored; unknown field → 422; every `invalid` case of `vectors/test-vectors.json` → 422 `invalid_payload`;
-  password mode while disabled → 422; body over the cap → 413; wrong content type → 415; budgets → 429 with
-  `Retry-After`; preview, delete-all, created, access-log paths under the prefix → 404 (not routed).
-- **SC-002 Round trip (PHPUnit)**: for each vector of `vectors/test-vectors.json`, API create with its `box`/`salt`,
-  then the public consume returns a `ciphertext` byte-equal to the vector's `envelope`, and
-  `ShareEncryptionService::decryptEnvelope()` (key mode) or a test-side Argon2id derivation (password mode) gives back
-  the vector's `text`.
-- **SC-003 Round trip (Playwright, demo stack)**: a test encrypts a fresh secret in Node with the bundle's own
-  `libsodium-wrappers-sumo`, creates it through the API with a test token, opens `url + "#decrypt_key=" + key` in
-  Chromium, reveals and reads the plaintext; opening it again shows the consumed state. Same for password mode (types
-  the password). The key and the plaintext appear in no server log of the run (grep on the demo's logs).
-- **SC-004** List query count constant from 1 to 50 shares (one `describe()` call).
-- **SC-005** No API answer, event or log line contains `box`, `salt`, a key or plaintext (asserted on the stored row,
-  the events and the captured logs).
-- **SC-006** Worker test (FR-YC-070) passes with flat memory over 500 rounds.
-- **SC-007** OpenAPI parity test: every route and every error code in the document exists, and vice versa.
-- **SC-008** 100 % statement coverage of the new `src/` classes; PHPStan max; the house REQ audit GO for the release.
+- **SC-001 Refusal tests** (one functional test per row): API off → 404; no / blank / oversized Bearer → 401; resolver
+  `null` → 401; `module_forbidden` → 403 with `module`; read-only principal on create, extend, revoke, delete → 403
+  `insufficient_scope`, `/options` `can_create: false`, rows' actions all false; policy denies `create` → 403
+  `feature_forbidden`; context missing / malformed / refused / bound-without-policy → 400 / 400 / 403 / 403; foreign
+  or out-of-context share on show, extend, revoke, delete → 404; each forbidden member name (case and separator
+  variants) → 422 with nothing stored; unknown member → 422; every `invalid` vector → 422 `invalid_payload`;
+  `size-over-limit` → 413; password mode while disabled → 422; missing / reused `Idempotency-Key` → 400 / 422; wrong
+  content type → 415; budgets → 429 + `Retry-After`; preview, delete-all, created and access-log paths under the
+  prefix → 404 (not routed).
+- **SC-002 Round trip (PHPUnit)**: every vector of `tests/vectors/yopass-v1.json` created through the API; the public
+  consume returns a `ciphertext` byte-equal to the vector's `envelope`; decryption gives the vector's `text`.
+- **SC-003 Round trip (Playwright, demo stack)**: Node encrypts a fresh secret with the bundle's own
+  `libsodium-wrappers-sumo`, creates it through the API with a demo token, Chromium opens `url#decrypt_key=…`, reveals
+  and reads it; a second open shows consumed. Password mode: the test types the password on the plain link. The demo
+  logs contain neither key nor plaintext.
+- **SC-004** List query count constant from 1 to 50 shares.
+- **SC-005** No answer, event or log line contains `box`, `salt`, a key or plaintext; no answer member name collides
+  with FR-YC-030.
+- **SC-006** Worker test passes with flat memory.
+- **SC-007** OpenAPI parity (routes and error codes, both ways).
+- **SC-008** 100 % statement coverage of new classes; PHPStan max; house REQ audit GO.
+- **SC-009 Release gate**: the FR-YC-095 suites are green in CI on the release SHA, and the SHA-256 in
+  `docs/PAYLOAD.md` equals the file's.
 
 ---
 
 ## Assumptions
 
-- The host issues device tokens and decides which are valid; it maps its own scope names to `canRead` / `canWrite`.
-- The host keeps its tenant and audience rules in its existing `share_list_query` / `share_access_check` listeners and
-  reads the API's context through `YopassClientCallAccessor` (the host needs a small change for this).
-- Text shares only in v1; file shares stay web-only.
-- Native clients implement the payload contract with a libsodium binding (or any XSalsa20-Poly1305 + Argon2id
-  implementation that matches the vectors).
-- Version **2.5.0**: additive, off by default, no migration.
+- The host issues device tokens, maps its scopes to `canRead` / `canWrite`, and keeps its tenant and audience rules in
+  its list / access listeners, reading the API's context through `YopassClientCallAccessor`.
+- Host-side pieces stay host-side: the capabilities document and its module / link entries (Q-SEC-23, 26), the device
+  family and its refusals (Q-SEC-27).
+- Text shares only in v1.
+- Version **2.5.0** (the idempotency store is an additive migration in a minor, documented in UPGRADING).
+
+---
+
+## Q-SEC map
+
+How each client contract point (Q-SEC-1 … 30) is answered.
+
+| Q-SEC | Topic | Answered by |
+|---|---|---|
+| 1 | Route table | FR-YC-003 (eight routes incl. logout, UUID ids, nothing else); list `audience` filter FR-YC-041 / FR-YC-016 |
+| 2 | Logout | FR-YC-047, FR-YC-015; Q-YC-11 |
+| 3 | Prefix | FR-YC-002 |
+| 4 | Payload = envelope, strict | FR-YC-020 – FR-YC-024; minimum length Q-YC-5 (41 vs 40) |
+| 5 | `mode` twice | FR-YC-020: no body `mode` (sending one is `forbidden_field`) |
+| 6 | Inner format | payload-contract §3; text only, FR-YC-026 (no `kind` member, hence no `invalid_payload_kind`) |
+| 7 | Argon2id pinned | payload-contract §2 ("pinned for v1", change ⇒ `v:2`) |
+| 8 | Password white space | §Owner decisions (OD-9, web direction decided); Q-YC-16 (release and rescue); Q-YC-15 (minimum length) |
+| 9 | Test vectors | FR-YC-095, SC-009, `tests/vectors/yopass-v1.json` (SHA-256 in the payload contract) |
+| 10 | Size | FR-YC-040 (`max_secret_chars`, `max_payload_bytes`), FR-YC-042 step 1 and FR-YC-024 (`413 payload_too_large`, cap + 4096) |
+| 11 | Expiry / reads | FR-YC-042 steps 5–6 (`ShareCommands::create`, `422 invalid_field` + `field`), FR-YC-040 (`expiry_options [{id, seconds, label}]`, defaults) |
+| 12 | Extend | FR-YC-044 (mapping, from now, returns the row), ShareRow `actions.extend` options |
+| 13 | Revoke vs delete | FR-YC-045, FR-YC-046; blanking the ciphertext: Q-YC-14 |
+| 14 | Create answer | FR-YC-042 (row + `url` + `public_path`; the path follows the host's route config) |
+| 15 | Link options | FR-YC-040 (`allow_custom_password`, `allow_embed_in_url`, `default_mode`, `show_remember_notice`) |
+| 16 | Idempotency | FR-YC-065, FR-YC-042 step 3; Q-YC-10 |
+| 17 | Rate limits | FR-YC-050 (published in `/options`); numbers Q-YC-2 |
+| 18 | Errors | FR-YC-090 (shape, `insufficient_scope`, `forbidden_field`, `invalid_field`, `invalid_payload`, 413) |
+| 19 | Key names | FR-YC-030 |
+| 20 | Key never on server | FR-YC-026, FR-YC-042 step 2 |
+| 21 | Shared with | FR-YC-016 (`audience_choices [{value, label, kind, …extra}]`, `default_audience`, create `audience`, rows `shared_with`); model Q-YC-3; context from the header FR-YC-013 |
+| 22 | List | FR-YC-041 (`{items, page, last_page, total}`, 20 per page from `list_page_size`, newest first, all states), ShareRow (`creator {id, name, is_me}`, no mode) |
+| 23 | Web link | Host (capabilities document); the bundle adds no per-share web URL |
+| 24 | Realtime | FR-YC-005 (none in v1) |
+| 25 | No write scope | FR-YC-049 |
+| 26 | Capabilities | Host; bundle side FR-YC-012 (`module_forbidden`) |
+| 27 | Device family | Host |
+| 28 | Context | FR-YC-013 (required on every route with a policy); Q-YC-13; organisation-only accounts: the host policy's `allows()` |
+| 29 | Audit | FR-YC-060, FR-YC-061 |
+| 30 | Clipboard / chat | FR-YC-080 (SECURITY) and the security table; chat unfurl / masking is ChatKit's |
 
 ---
 
 ## Open questions for the owner
 
-Each question lists the options and a recommendation. "As recommended" for all is a valid answer.
+Each lists options and a recommendation; "all as recommended" is a valid answer.
 
-### Q-YC-1 — Scopes: flags and the error code
+### Q-YC-1 — What `GET /shares` lists
 
-The request names `read` / `write` flags and a `403 scope_missing`; the house client APIs (ChatKit) use scope strings
-on the principal and `403 insufficient_scope` (RFC 6750 name, with `WWW-Authenticate`).
+- **A** The web's list (`ShareLister` with the host's list listeners: own shares plus those shared with the person's
+  organisation / projects), then `includes()`. *(recommended: one rule, no drift)*
+- **B** Only the principal's own shares.
 
-- **A** Flags `canRead` / `canWrite` on the principal (host maps `secrets:read` / `secrets:write` or any names);
-  error `insufficient_scope`. *(recommended: flags keep the bundle free of the host's scope vocabulary; the error code
-  matches ChatKit, TaskBoard and RFC 6750, so a desktop client handles one code everywhere. The host spec text
-  `scope_missing` would be updated.)*
-- **B** Flags, error `scope_missing` (as the request wrote).
-- **C** Scope strings `yopass:read` / `yopass:write` on the principal, as ChatKit.
+### Q-YC-2 — Rate-limit numbers
 
-### Q-YC-2 — What `GET /shares` lists
+- **A** FR-YC-050 defaults (300/min IP, 60/min token, 30/min writes per token, 10 creates/min per person, 10
+  logouts/min per token), configurable, published. *(recommended)*
+- **B** Same plus a per-person create budget on the web create (web behaviour change, separate spec).
+- **C** Only per-IP and per-token.
 
-- **A** The web's list: `ShareLister` with the host's `share_list_query` / `share_list_result` listeners (own shares
-  plus what the host adds: shared with the organization, with a project), then `includes()`. *(recommended: the request
-  asks for "the same list as the web index in that context"; one rule, no drift)*
-- **B** Only the principal's own shares (`ShareQueryInterface::page(ShareCriteria::ofCreator())`), whatever the web
-  shows. Simpler, but a device would not see team shares it may manage on the web.
-- **C** A query parameter `mine=1` on top of A. Can be added later without breaking v1.
+### Q-YC-3 — Audience model
 
-### Q-YC-3 — Rate limits
+- **A** Optional audience port; the bundle validates against the choices and hands the value to the host on
+  `share_created`; it stores nothing. *(recommended: the audience is a host concept today)*
+- **B** A stored audience column and a generic model in the bundle (migration, both drivers).
 
-- **A** The four budgets of FR-YC-050 with the defaults shown (300/min per IP, 60/min per token, 30/min writes per
-  token, 10 creates/min per person), configurable, `0` disables. *(recommended)*
-- **B** Same, and also put the per-person create budget on the web create (a behaviour change on the web: separate
-  spec).
-- **C** Only per-IP and per-token (as ChatKit 2.4), no create budget.
+### Q-YC-4 — Password mode through the API
 
-Note: the request says "same rate limiter as the web create", but the web create has none in 2.4.0; A gives the API
-its own.
-
-### Q-YC-4 — Audience model
-
-- **A** Optional `YopassClientAudiencePolicyInterface` (choices + batched labels); the bundle validates the key
-  against the choices and hands it to the host on `share_created` (client origin); the bundle stores nothing.
-  *(recommended: the audience is a host concept today, set by a form type extension; this keeps it there)*
-- **B** The bundle gets a stored audience column and a generic model. Larger change (migration, both drivers); not
-  needed by the request.
-- **C** No audience in v1: every API share gets the host's default audience.
-
-### Q-YC-5 — Audience default when the field is missing
-
-- **A** The choice flagged `default` by the port (the web form's default); none if no default. *(recommended)*
-- **B** Require `audience` whenever the port exists (`422 audience_required`).
-
-### Q-YC-6 — Password mode through the API
-
-- **A** Allowed when `sharing.allow_custom_password` is true (same switch as the web), reported in
-  `features.passwordMode`. *(recommended: same rules as the web; the server never sees the password)*
-- **B** Key mode only in v1 (simpler for clients; password mode later).
+- **A** Allowed while `sharing.allow_custom_password` is true (the web's switch), listed in `modes`. *(recommended)*
+- **B** Key mode only in v1.
 - **C** A separate switch `client_api.allow_password_mode`.
 
-### Q-YC-7 — Minimum box length
+### Q-YC-5 — Minimum box length
 
-- **A** 41 decoded bytes (nonce 24 + MAC 16 + at least one plaintext byte): an empty plaintext can never reveal.
-  *(recommended)*
-- **B** 40 bytes as the request wrote (nonce + MAC).
-- **C** 65 bytes: the shortest valid text payload `{"kind":"text","text":"x"}` (26 bytes) — ties the server to the
-  plaintext format, which it cannot see anyway.
+- **A** 41 decoded bytes (nonce + MAC + at least one plaintext byte). *(recommended: an empty plaintext can never
+  reveal; any real text payload is ≥ 66 bytes)*
+- **B** 40 bytes (the client plan's figure).
 
-### Q-YC-8 — JSON field names and the body shape
+### Q-YC-6 — JSON field names
 
-- **A** camelCase (`expiresIn`, `maxReads`, `readsLeft`) and the payload as parts (`mode`, `box`, `salt`); the bundle
-  builds the envelope. *(recommended: house client-API style; the server controls the stored envelope byte for byte, so
-  the reveal page's `mode` is always right and no extra key can be smuggled into the stored JSON)*
-- **B** snake_case as the request sketch (`max_reads`, `expiry`).
-- **C** The client sends the whole envelope string as `payload`; the bundle parses and re-validates it.
+- **A** snake_case (`max_reads`, `expires_at`, `can_create`). *(recommended: the consuming client's contract and the
+  host's other device APIs use it)*
+- **B** camelCase as ChatKit.
 
-### Q-YC-9 — The access policy without a security token
+### Q-YC-7 — The access policy without a security token
 
-`ConfigurableYopassAccessChecker` (the role-based default) decides on the current security token's roles and ignores
-the `UserRef`. On the stateless API there is no token, so it would deny everything.
+The role-based default `ConfigurableYopassAccessChecker` reads the security token's roles; the stateless API has none.
 
-- **A** The API asks the configured policy with a `UserRef` built from the principal (`userId`, `identifier`,
-  `roles`); the default checker decides on `UserRef::$roles` when the security token has no user (web behaviour
-  unchanged: a signed-in web user always has a token). *(recommended)*
-- **B** The API skips the policy and relies on the resolver (module forbidden) plus the share guard. Less parity with
-  the web.
-- **C** A separate `YopassClientAccessPolicyInterface`.
+- **A** The API passes a `UserRef` from the principal (`userId`, `identifier`, `roles`); the default checker decides on
+  `UserRef::$roles` when the security token holds no user (web unchanged). *(recommended)*
+- **B** The API skips the policy (resolver + guard only).
+- **C** A separate client access policy port.
 
-### Q-YC-10 — `url` on list rows
+### Q-YC-8 — `url` on list rows
 
-- **A** Every row carries the public URL (no fragment). *(recommended: without the key or password it opens nothing; the
-  web manage page already links each share it lists)*
-- **B** Only on `own` rows.
-- **C** Only on the create answer.
+- **A** Every row carries the plain public URL. *(recommended: it opens nothing without the key or password, and lets
+  the client copy a password-mode link again)*
+- **B** Only on the create answer.
 
-### Q-YC-11 — What the events carry
+### Q-YC-9 — What the events carry
 
-- **A** `ShareClientOrigin{channel, tokenId, contextKey, audienceKey}` on created / extended / revoked / deleted.
-  *(recommended: the host needs the channel for "via …", the audience to persist it, and the token id to say which
-  device)*
-- **B** Only `channel` (the request's minimum); the host reads the rest from `YopassClientCallAccessor`.
+- **A** `ShareClientOrigin{channel, tokenId, contextKey, audience}`. *(recommended: the audit needs "via …", the
+  device and the audience)*
+- **B** `channel` only; the rest through the accessor.
 
-### Q-YC-12 — `Idempotency-Key` on create
+### Q-YC-10 — Idempotency on create
 
-- **A** Not in v1: a lost answer may lead to a second share; the client lists after a network error and `409
-  CONFLICT_001` guarantees nothing was written. *(recommended: an idempotency store needs a new table and a migration;
-  a duplicate share is unreadable without the client's key)*
-- **B** Optional `Idempotency-Key` header with a new table (as ChatKit 2.5 writes).
+- **A** `Idempotency-Key` **required** on create, optional on extend / revoke / delete; per token, 24 h; same body →
+  replay `201` with the current row; another body → `422 idempotency_key_reused`; a new bundle table / collection
+  (FR-YC-065). *(recommended: what the client asks for, and the only safe answer to a lost `201`)*
+- **B** Same, stored in the cache pool (no migration; no atomic claim across workers on every adapter).
+- **C** None in v1.
 
-### Q-YC-13 — Logout route
+### Q-YC-11 — Logout route
 
-- **A** No logout route; the host's own sign-out cascade (the device session) revokes the token. *(recommended for v1:
-  the host already has it for its device families)*
-- **B** `POST /logout` with an optional `YopassClientTokenRevokerInterface`, as ChatKit 2.4.1.
+- **A** `POST /logout` with the optional revoker port, `204` for any token. *(recommended: the client plan asks for
+  it, as the other device APIs have)*
+- **B** No route; the host's sign-out cascade only.
 
-### Q-YC-14 — `module_forbidden` module name
+### Q-YC-12 — `module_forbidden` module name
 
-- **A** Configurable `client_api.module_name`, default `yopass`. *(recommended: the host may want its family name,
-  e.g. `secrets`)*
+- **A** `client_api.module_name`, default `yopass`. *(recommended)*
 - **B** Fixed `yopass`.
 
-### Q-YC-15 — Context header default name
+### Q-YC-13 — Context header for bound tokens
 
-- **A** Default `X-Yopass-Context`, configurable (a host sets its shared header). *(recommended, as ChatKit's
-  `X-Chat-Context` default)*
-- **B** Default `X-Context`.
+- **A** With a policy the header is required on every route, bound tokens included (it must equal the bound key).
+  *(recommended: the client sends it always; one rule)*
+- **B** Bound tokens may omit it (ChatKit's rule).
 
-### Q-YC-16 — Pagination style
+### Q-YC-14 — Blank the ciphertext when a share can no longer be read
 
-- **A** `page` / `limit` with `total` and `hasMore` (the bundle's lister is page-based). *(recommended)*
-- **B** An opaque cursor as ChatKit (needs a keyset query in both drivers; lists are small).
+- **A** Revoke and the last read set `ciphertext` to `''` in the same conditional write; expired shares are blanked by
+  the purge command; the row (metadata) stays until retention. *(recommended: data minimisation; nothing can read it
+  any more)*
+- **B** Keep as today (until retention deletes the row).
+- **C** Only on revoke.
+
+### Q-YC-15 — Minimum password length on the web
+
+The server never sees the password; only the web page and clients can check it. Clients refuse < 8 (OD-9).
+
+- **A** New setting `sharing.min_password_length` (default **8**), enforced by the web create page and published in
+  `/options` `min_password_length`. *(recommended: one rule for web and clients; affects new shares only)*
+- **B** The setting with default `0` (off); hosts opt in.
+- **C** No web minimum.
+
+### Q-YC-16 — 2.4.1 patch for the web password bug
+
+The fix direction is decided (refuse surrounding white space on create). Open: when, and whether to rescue existing
+shares.
+
+- **A** Ship **2.4.1 now**, before 2.5.0: (1) the create page refuses a password with leading or trailing white space
+  (message, no submit); (2) the reveal page tries the password **as typed** first and the trimmed value second (the
+  read is already spent, so the second derivation costs nothing), which rescues existing shares when the recipient
+  types the password exactly; (3) the reveal page keeps the consumed ciphertext in memory, so a mistyped password can
+  be retried without spending another read. CHANGELOG *Fixed*; no GHSA (availability, no confidentiality).
+  *(recommended: today every such share burns its reads and can never be opened)*
+- **B** 2.4.1 with (1) only; (2) and (3) in 2.5.0.
+- **C** Everything in 2.5.0.
+
+### Q-YC-17 — Validate the stored envelope before a read is spent
+
+- **A** In 2.5.0, the show page and the consume refuse, **without** spending a read, a stored ciphertext that is
+  neither a valid v1 envelope (FR-YC-021 – 023) nor a legacy bare box; the page says the share is damaged.
+  *(recommended: a cheap server-side check that guards against any future writer bug. A wrong key or password cannot be
+  detected before decryption; Q-YC-16 (3) covers retries)*
+- **B** No server-side check (the API's strict create and the vectors suffice).

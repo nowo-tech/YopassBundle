@@ -1,0 +1,228 @@
+{
+    "format": "yopass share envelope v1",
+    "generator": "php 8.4.28 ext-sodium (libsodium 1.0.22)",
+    "primitives": {
+        "secretbox": "crypto_secretbox_xsalsa20poly1305 (crypto_secretbox_easy): key 32, nonce 24, mac 16 (prefixed to the cipher text)",
+        "pwhash": "crypto_pwhash_argon2id (ALG_ARGON2ID13 = 2), opslimit 2 (INTERACTIVE), memlimit 67108864 (INTERACTIVE), parallelism 1, output 32, salt 16",
+        "box": "base64 standard alphabet with = padding (sodium_base64_VARIANT_ORIGINAL) of nonce(24) || mac(16) || cipher",
+        "salt": "base64 standard alphabet with = padding (ORIGINAL), 16 bytes => 24 characters",
+        "key": "URL fragment #decrypt_key=, base64 URL-safe alphabet without padding (URLSAFE_NO_PADDING), 32 bytes => 43 characters",
+        "plaintext": "UTF-8 of JSON {\"kind\":\"text\",\"text\":<string>} as JSON.stringify writes it: no whitespace, / and non-ASCII unescaped"
+    },
+    "vectors": [
+        {
+            "id": "key-ascii",
+            "mode": "key",
+            "text": "correct horse battery staple",
+            "plaintextJson": "{\"kind\":\"text\",\"text\":\"correct horse battery staple\"}",
+            "plaintextHex": "7b226b696e64223a2274657874222c2274657874223a22636f727265637420686f727365206261747465727920737461706c65227d",
+            "keyHex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+            "keyFragment": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+            "nonceHex": "404142434445464748494a4b4c4d4e4f5051525354555657",
+            "macHex": "61b812bb94b0acd2b1f46a59e9eb0e36",
+            "cipherHex": "31353e1054359910e42d14191cab76d3ba523e204f797dab8ba750af9aada33cbb461a74ced5a7702d296e0011812e4ef0d8464fda",
+            "boxHex": "404142434445464748494a4b4c4d4e4f505152535455565761b812bb94b0acd2b1f46a59e9eb0e3631353e1054359910e42d14191cab76d3ba523e204f797dab8ba750af9aada33cbb461a74ced5a7702d296e0011812e4ef0d8464fda",
+            "boxDecodedLength": 93,
+            "box": "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXYbgSu5SwrNKx9GpZ6esONjE1PhBUNZkQ5C0UGRyrdtO6Uj4gT3l9q4unUK+araM8u0YadM7Vp3AtKW4AEYEuTvDYRk/a",
+            "envelope": "{\"v\":1,\"mode\":\"key\",\"box\":\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXYbgSu5SwrNKx9GpZ6esONjE1PhBUNZkQ5C0UGRyrdtO6Uj4gT3l9q4unUK+araM8u0YadM7Vp3AtKW4AEYEuTvDYRk/a\"}"
+        },
+        {
+            "id": "key-utf8",
+            "mode": "key",
+            "text": "pässwörd ✓ 🔐 a/b+c",
+            "plaintextJson": "{\"kind\":\"text\",\"text\":\"pässwörd ✓ 🔐 a/b+c\"}",
+            "plaintextHex": "7b226b696e64223a2274657874222c2274657874223a2270c3a4737377c3b6726420e29c9320f09f949020612f622b63227d",
+            "keyHex": "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+            "keyFragment": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8",
+            "nonceHex": "000102030405060708090a0b0c0d0e0f1011121314151617",
+            "macHex": "f81f9786a06bd2c228ccf1feee368227",
+            "cipherHex": "fcbcde21be5b734a5ef08913052d52367dfc8015e17eaee707487eb63ff46da764d9e6f1a29cb20cf3b26d4b153852789f63",
+            "boxHex": "000102030405060708090a0b0c0d0e0f1011121314151617f81f9786a06bd2c228ccf1feee368227fcbcde21be5b734a5ef08913052d52367dfc8015e17eaee707487eb63ff46da764d9e6f1a29cb20cf3b26d4b153852789f63",
+            "boxDecodedLength": 90,
+            "box": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYX+B+XhqBr0sIozPH+7jaCJ/y83iG+W3NKXvCJEwUtUjZ9/IAV4X6u5wdIfrY/9G2nZNnm8aKcsgzzsm1LFThSeJ9j",
+            "envelope": "{\"v\":1,\"mode\":\"key\",\"box\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYX+B+XhqBr0sIozPH+7jaCJ/y83iG+W3NKXvCJEwUtUjZ9/IAV4X6u5wdIfrY/9G2nZNnm8aKcsgzzsm1LFThSeJ9j\"}"
+        },
+        {
+            "id": "key-escapes",
+            "mode": "key",
+            "text": "tab\tquote\"back\\slash\u0001end",
+            "plaintextJson": "{\"kind\":\"text\",\"text\":\"tab\\tquote\\\"back\\\\slash\\u0001end\"}",
+            "plaintextHex": "7b226b696e64223a2274657874222c2274657874223a227461625c7471756f74655c226261636b5c5c736c6173685c7530303031656e64227d",
+            "keyHex": "303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+            "keyFragment": "MDEyMzQ1Njc4OTo7PD0-P0BBQkNERUZHSElKS0xNTk8",
+            "nonceHex": "909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7",
+            "macHex": "ab1e091b6437b2f810d78e378e659931",
+            "cipherHex": "a0ab24f52bcb9f13e827ccb8cc3b2aed53f1d9c1bef889ebde351bc62c11bc9a318fa5a0c2ff84838b28295ea99e26a8a6d825981dccd7a036",
+            "boxHex": "909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7ab1e091b6437b2f810d78e378e659931a0ab24f52bcb9f13e827ccb8cc3b2aed53f1d9c1bef889ebde351bc62c11bc9a318fa5a0c2ff84838b28295ea99e26a8a6d825981dccd7a036",
+            "boxDecodedLength": 97,
+            "box": "kJGSk5SVlpeYmZqbnJ2en6ChoqOkpaanqx4JG2Q3svgQ1443jmWZMaCrJPUry58T6CfMuMw7Ku1T8dnBvviJ6941G8YsEbyaMY+loML/hIOLKCleqZ4mqKbYJZgdzNegNg==",
+            "envelope": "{\"v\":1,\"mode\":\"key\",\"box\":\"kJGSk5SVlpeYmZqbnJ2en6ChoqOkpaanqx4JG2Q3svgQ1443jmWZMaCrJPUry58T6CfMuMw7Ku1T8dnBvviJ6941G8YsEbyaMY+loML/hIOLKCleqZ4mqKbYJZgdzNegNg==\"}"
+        },
+        {
+            "id": "password-ascii",
+            "mode": "password",
+            "text": "db: s3cr3t",
+            "plaintextJson": "{\"kind\":\"text\",\"text\":\"db: s3cr3t\"}",
+            "plaintextHex": "7b226b696e64223a2274657874222c2274657874223a2264623a20733363723374227d",
+            "password": "correct horse battery staple",
+            "passwordUtf8Hex": "636f727265637420686f727365206261747465727920737461706c65",
+            "saltHex": "101112131415161718191a1b1c1d1e1f",
+            "salt": "EBESExQVFhcYGRobHB0eHw==",
+            "keyHex": "0be384fb4d3f1fe71cd986af0ffd7652da210c2eb7528e4ec61d95b53e47aa0a",
+            "keyFragment": null,
+            "nonceHex": "606162636465666768696a6b6c6d6e6f7071727374757677",
+            "macHex": "3a3f0edbdde73ea645d9f4cd3cc822da",
+            "cipherHex": "bcd4f26ac953c7ac7c4ab7d6a0debb48820f255344e64d3d292cf55b5ceb4900f78ce4",
+            "boxHex": "606162636465666768696a6b6c6d6e6f70717273747576773a3f0edbdde73ea645d9f4cd3cc822dabcd4f26ac953c7ac7c4ab7d6a0debb48820f255344e64d3d292cf55b5ceb4900f78ce4",
+            "boxDecodedLength": 75,
+            "box": "YGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3Oj8O293nPqZF2fTNPMgi2rzU8mrJU8esfEq31qDeu0iCDyVTROZNPSks9Vtc60kA94zk",
+            "envelope": "{\"v\":1,\"mode\":\"password\",\"salt\":\"EBESExQVFhcYGRobHB0eHw==\",\"box\":\"YGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3Oj8O293nPqZF2fTNPMgi2rzU8mrJU8esfEq31qDeu0iCDyVTROZNPSks9Vtc60kA94zk\"}"
+        },
+        {
+            "id": "password-utf8",
+            "mode": "password",
+            "text": "línea 1\nlínea 2",
+            "plaintextJson": "{\"kind\":\"text\",\"text\":\"línea 1\\nlínea 2\"}",
+            "plaintextHex": "7b226b696e64223a2274657874222c2274657874223a226cc3ad6e656120315c6e6cc3ad6e65612032227d",
+            "password": "pässwörd",
+            "passwordUtf8Hex": "70c3a4737377c3b67264",
+            "saltHex": "202122232425262728292a2b2c2d2e2f",
+            "salt": "ICEiIyQlJicoKSorLC0uLw==",
+            "keyHex": "f19885f6d26bb11e774ed4331a7b8000c3f40a7ded661d54787a621b22f2dd39",
+            "keyFragment": null,
+            "nonceHex": "808182838485868788898a8b8c8d8e8f9091929394959697",
+            "macHex": "484eb389a53561fdd5526a6aae086777",
+            "cipherHex": "6f5f925dbb5f8cfeda92cb8af8e5dcdae0baa34bedad4b8a4d5f163143fd7450ccd1c8467ddc95dacc98d6",
+            "boxHex": "808182838485868788898a8b8c8d8e8f9091929394959697484eb389a53561fdd5526a6aae0867776f5f925dbb5f8cfeda92cb8af8e5dcdae0baa34bedad4b8a4d5f163143fd7450ccd1c8467ddc95dacc98d6",
+            "boxDecodedLength": 83,
+            "box": "gIGCg4SFhoeIiYqLjI2Oj5CRkpOUlZaXSE6ziaU1Yf3VUmpqrghnd29fkl27X4z+2pLLivjl3NrguqNL7a1Lik1fFjFD/XRQzNHIRn3cldrMmNY=",
+            "envelope": "{\"v\":1,\"mode\":\"password\",\"salt\":\"ICEiIyQlJicoKSorLC0uLw==\",\"box\":\"gIGCg4SFhoeIiYqLjI2Oj5CRkpOUlZaXSE6ziaU1Yf3VUmpqrghnd29fkl27X4z+2pLLivjl3NrguqNL7a1Lik1fFjFD/XRQzNHIRn3cldrMmNY=\"}"
+        }
+    ],
+    "sizeVectors": [
+        {
+            "id": "size-at-limit",
+            "rule": "text = \"a\" repeated textLength; key = 00 01 .. 1f; nonce = 40 41 .. 57; mode key",
+            "textLength": 524911,
+            "envelopeLength": 699997,
+            "limit": 700000,
+            "expected": "accepted",
+            "boxSha256": "fbe05d5e9a422f60a9632f9680e08e3ad1b2718953cdae7cacde2ecd46a3dd39",
+            "envelopeSha256": "dd2fdce5a58a5fad10a4653999d59087e19bc943880c090b1956df2f7c00360c"
+        },
+        {
+            "id": "size-over-limit",
+            "rule": "text = \"a\" repeated textLength; key = 00 01 .. 1f; nonce = 40 41 .. 57; mode key",
+            "textLength": 524912,
+            "envelopeLength": 700001,
+            "limit": 700000,
+            "expected": "413 payload_too_large",
+            "boxSha256": "29dbad2152292490027741e657e2840ff3ee6a8f33a9183fe28c713e58de65b5",
+            "envelopeSha256": "f85b19125d75611a04440a27b4e06303b3ac9ed6c7ad7e1369967f5b95a62d2b"
+        }
+    ],
+    "invalid": [
+        {
+            "id": "too-short",
+            "reason": "box decodes to 39 bytes (< nonce 24 + mac 16)",
+            "payload": "{\"v\":1,\"mode\":\"key\",\"box\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUm\"}",
+            "expected": "422 invalid_payload"
+        },
+        {
+            "id": "exactly-mac",
+            "reason": "box decodes to 40 bytes: empty plaintext",
+            "payload": "{\"v\":1,\"mode\":\"key\",\"box\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJw==\"}",
+            "expected": "422 invalid_payload"
+        },
+        {
+            "id": "urlsafe-variant",
+            "reason": "URL-safe alphabet in the box",
+            "payload": "{\"v\":1,\"mode\":\"key\",\"box\":\"-_z9_v8AAQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2\"}",
+            "expected": "422 invalid_payload"
+        },
+        {
+            "id": "no-padding",
+            "reason": "box padding stripped (PHP base64_decode strict accepts it: do not use it)",
+            "payload": "{\"v\":1,\"mode\":\"key\",\"box\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJyg\"}",
+            "expected": "422 invalid_payload"
+        },
+        {
+            "id": "whitespace",
+            "reason": "line break inside the box (PHP base64_decode strict accepts it: do not use it)",
+            "payload": "{\"v\":1,\"mode\":\"key\",\"box\":\"QEFCQ0RFRkdISUpLTE1O\\nT1BRUlNUVVZXYbgSu5SwrNKx9GpZ6esONjE1PhBUNZkQ5C0UGRyrdtO6Uj4gT3l9q4unUK+araM8u0YadM7Vp3AtKW4AEYEuTvDYRk/a\"}",
+            "expected": "422 invalid_payload"
+        },
+        {
+            "id": "not-base64",
+            "reason": "characters outside the alphabet",
+            "payload": "{\"v\":1,\"mode\":\"key\",\"box\":\"not base64!\"}",
+            "expected": "422 invalid_payload"
+        },
+        {
+            "id": "non-canonical-bits",
+            "reason": "last base64 character carries non-zero unused bits",
+            "payload": "{\"v\":1,\"mode\":\"key\",\"box\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJB==\"}",
+            "expected": "422 invalid_payload"
+        },
+        {
+            "id": "salt-short",
+            "reason": "password mode, salt decodes to 15 bytes",
+            "payload": "{\"v\":1,\"mode\":\"password\",\"salt\":\"AAECAwQFBgcICQoLDA0O\",\"box\":\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXYbgSu5SwrNKx9GpZ6esONjE1PhBUNZkQ5C0UGRyrdtO6Uj4gT3l9q4unUK+araM8u0YadM7Vp3AtKW4AEYEuTvDYRk/a\"}",
+            "expected": "422 invalid_payload"
+        },
+        {
+            "id": "salt-in-key-mode",
+            "reason": "key mode with a salt member",
+            "payload": "{\"v\":1,\"mode\":\"key\",\"salt\":\"EBESExQVFhcYGRobHB0eHw==\",\"box\":\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXYbgSu5SwrNKx9GpZ6esONjE1PhBUNZkQ5C0UGRyrdtO6Uj4gT3l9q4unUK+araM8u0YadM7Vp3AtKW4AEYEuTvDYRk/a\"}",
+            "expected": "422 invalid_payload"
+        },
+        {
+            "id": "password-without-salt",
+            "reason": "password mode without salt",
+            "payload": "{\"v\":1,\"mode\":\"password\",\"box\":\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXYbgSu5SwrNKx9GpZ6esONjE1PhBUNZkQ5C0UGRyrdtO6Uj4gT3l9q4unUK+araM8u0YadM7Vp3AtKW4AEYEuTvDYRk/a\"}",
+            "expected": "422 invalid_payload"
+        },
+        {
+            "id": "version-2",
+            "reason": "v is not 1",
+            "payload": "{\"v\":2,\"mode\":\"key\",\"box\":\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXYbgSu5SwrNKx9GpZ6esONjE1PhBUNZkQ5C0UGRyrdtO6Uj4gT3l9q4unUK+araM8u0YadM7Vp3AtKW4AEYEuTvDYRk/a\"}",
+            "expected": "422 invalid_payload"
+        },
+        {
+            "id": "version-string",
+            "reason": "v is the string \"1\"",
+            "payload": "{\"v\":\"1\",\"mode\":\"key\",\"box\":\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXYbgSu5SwrNKx9GpZ6esONjE1PhBUNZkQ5C0UGRyrdtO6Uj4gT3l9q4unUK+araM8u0YadM7Vp3AtKW4AEYEuTvDYRk/a\"}",
+            "expected": "422 invalid_payload"
+        },
+        {
+            "id": "unknown-mode",
+            "reason": "mode is not key or password",
+            "payload": "{\"v\":1,\"mode\":\"auto\",\"box\":\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXYbgSu5SwrNKx9GpZ6esONjE1PhBUNZkQ5C0UGRyrdtO6Uj4gT3l9q4unUK+araM8u0YadM7Vp3AtKW4AEYEuTvDYRk/a\"}",
+            "expected": "422 invalid_payload"
+        },
+        {
+            "id": "extra-member",
+            "reason": "a member besides v, mode, salt, box",
+            "payload": "{\"v\":1,\"mode\":\"key\",\"box\":\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXYbgSu5SwrNKx9GpZ6esONjE1PhBUNZkQ5C0UGRyrdtO6Uj4gT3l9q4unUK+araM8u0YadM7Vp3AtKW4AEYEuTvDYRk/a\",\"key\":\"x\"}",
+            "expected": "422 invalid_payload"
+        },
+        {
+            "id": "duplicate-member",
+            "reason": "box given twice",
+            "payload": "{\"v\":1,\"mode\":\"key\",\"box\":\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXYbgSu5SwrNKx9GpZ6esONjE1PhBUNZkQ5C0UGRyrdtO6Uj4gT3l9q4unUK+araM8u0YadM7Vp3AtKW4AEYEuTvDYRk/a\",\"box\":\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXYbgSu5SwrNKx9GpZ6esONjE1PhBUNZkQ5C0UGRyrdtO6Uj4gT3l9q4unUK+araM8u0YadM7Vp3AtKW4AEYEuTvDYRk/a\"}",
+            "expected": "422 invalid_payload"
+        },
+        {
+            "id": "legacy-raw-box",
+            "reason": "a bare box without envelope (the reveal page still reads these; the API refuses them)",
+            "payload": "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXYbgSu5SwrNKx9GpZ6esONjE1PhBUNZkQ5C0UGRyrdtO6Uj4gT3l9q4unUK+araM8u0YadM7Vp3AtKW4AEYEuTvDYRk/a",
+            "expected": "422 invalid_payload"
+        },
+        {
+            "id": "not-an-object",
+            "reason": "JSON array",
+            "payload": "[1,\"key\",\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXYbgSu5SwrNKx9GpZ6esONjE1PhBUNZkQ5C0UGRyrdtO6Uj4gT3l9q4unUK+araM8u0YadM7Vp3AtKW4AEYEuTvDYRk/a\"]",
+            "expected": "422 invalid_payload"
+        }
+    ]
+}

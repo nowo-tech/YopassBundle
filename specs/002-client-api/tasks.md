@@ -1,78 +1,100 @@
-# Tasks: client API for device tokens (2.5.0)
+# Tasks: client API for device tokens (2.5.0) and the web password fix (2.4.1)
 
 **Input**: [`spec.md`](spec.md), [`plan.md`](plan.md), [`payload-contract.md`](payload-contract.md)
-**Status**: not started — blocked on the owner's answers to Q-YC-1 … Q-YC-16 (spec §Open questions)
+**Status**: not started — blocked on the owner's answers to Q-YC-1 … Q-YC-17 (spec §Open questions)
 
 Format: `[ID] [P?] [Story] Description` — `[P]` can run in parallel (different files).
 
 ## Phase 0: Decisions
 
-- [ ] T000 Record the owner's Q-YC answers in `spec.md` (Clarifications section) and adjust FR / JSON where an answer
-      differs from the recommendation
+- [ ] T000 Record the owner's Q-YC answers in `spec.md` (Clarifications) and adjust FR / JSON where an answer differs
+      from the recommendation
 
-## Phase 1: Setup
+## Phase 1: 2.4.1 patch — web password bug and the release gate (Q-YC-16 A)
 
-- [ ] T001 `client_api` configuration node, extension wiring (services only when on), container parameter
+- [ ] T001 [P] Vitest suite over `tests/vectors/yopass-v1.json` in `yopass-crypto.test.ts`: decrypt every vector,
+      re-encrypt with the fixed nonce (`box`, `envelope` byte-equal), Argon2id gives `keyHex` (FR-YC-095)
+- [ ] T002 [P] PHPUnit suite over the same file: `ShareEncryptionService` decrypts key-mode vectors, `sodium_crypto_pwhash`
+      gives `keyHex`, canonical re-encoding equals `envelope`
+- [ ] T003 CI: both suites required on the release SHA; a change of the vector file needs a CHANGELOG entry;
+      SHA-256 published in `docs/PAYLOAD.md` (SC-009)
+- [ ] T004 `yopass-create-controller.ts`: refuse a password with leading or trailing white space (translated message in
+      the 7 locales, no submit); Vitest
+- [ ] T005 `share-reveal-controller.ts`: try the password as typed, then trimmed; keep the consumed ciphertext in
+      memory so a retry does not call `consume` again; Vitest + Playwright (one-read share, wrong password, then right
+      password reveals)
+- [ ] T006 CHANGELOG *Fixed* / UPGRADING note on unrevealable shares created with surrounding white space; release 2.4.1
+      through the house flow
+
+## Phase 2: Setup (2.5.0)
+
+- [ ] T010 `client_api` configuration node, extension wiring (services only when on), container parameter
       `nowo_yopass.client_api.v1_path_prefix`, build-time checks (resolver interface, rate limiter present)
-- [ ] T002 [P] Route loader `nowo_yopass_client_api` with the seven-route allowlist (FR-YC-002 – FR-YC-004)
+- [ ] T011 [P] Route loader `nowo_yopass_client_api` with the eight-route allowlist (FR-YC-002 – FR-YC-004)
+- [ ] T012 [P] Idempotency store: entity / document, mappings for both drivers, migration notes, purge hook (FR-YC-065)
 
-## Phase 2: Foundational
+## Phase 3: Foundational
 
-- [ ] T010 [P] Ports and values: `YopassClientPrincipalResolverInterface`, `YopassClientContextPolicyInterface`,
-      `YopassClientAudiencePolicyInterface`, `YopassClientPrincipal`, `YopassClientRequest`, `YopassClientCall`,
-      `YopassClientContext`, `YopassClientAudience`, `YopassClientShareLabels`, `YopassModuleForbiddenException`
-- [ ] T011 [P] `ShareClientOrigin`, `YopassClientApiDeniedEvent`, `YopassEvents` constant; optional origin on the four
+- [ ] T020 [P] Ports and values: resolver, context policy, audience policy, token revoker, principal, request, call,
+      context, audience, share labels, `YopassModuleForbiddenException`
+- [ ] T021 [P] `ShareClientOrigin`, `YopassClientApiDeniedEvent`, `YopassEvents` constant; optional origin on the four
       lifecycle events (BC)
-- [ ] T012 Thread `?ShareClientOrigin` through `ShareCreator`, `ShareExtender`, `ShareRevoker`, `ShareDeleter`,
+- [ ] T022 Thread `?ShareClientOrigin` through `ShareCreator`, `ShareExtender`, `ShareRevoker`, `ShareDeleter`,
       `ShareCommands` (internal signatures only)
-- [ ] T013 `YopassClientApiGuard` (FR-YC-049 order, budgets FR-YC-050, context rules FR-YC-013, denied events
-      FR-YC-061), `YopassClientCallAccessor`
-- [ ] T014 Error rendering: `YopassClientApiException`, exception listener, `YopassClientRequestId`, hardening headers;
-      `YopassConflictListener` mapping for the API (FR-YC-043)
-- [ ] T015 `ConfigurableYopassAccessChecker` decides on `UserRef::$roles` without a token user (Q-YC-9 A) + tests that
-      the web behaviour is unchanged
+- [ ] T023 `YopassClientApiGuard` (FR-YC-092 order, budgets FR-YC-050, context FR-YC-013, read-only FR-YC-049, denied
+      events FR-YC-061), `YopassClientCallAccessor`
+- [ ] T024 Error rendering (FR-YC-090), request id, hardening headers; `YopassConflictListener` for the API (FR-YC-091)
+- [ ] T025 `ConfigurableYopassAccessChecker` decides on `UserRef::$roles` without a token user (Q-YC-7 A); web
+      unchanged (tests)
+- [ ] T026 `ShareEnvelopeV1` strict validator and canonical encoder (FR-YC-020 – FR-YC-024) — PHPUnit over every vector,
+      size vector and `invalid` case of `tests/vectors/yopass-v1.json`
 
-## Phase 3: User Story 1 — create from a device (P1) 🎯 MVP
+## Phase 4: User Story 1 — create from a device (P1) 🎯 MVP
 
-- [ ] T020 [US1] `YopassClientPayload`: raw body cap, JSON shape, secret-material names, field allowlist, strict
-      base64 (`sodium_base642bin` ORIGINAL + canonical re-encode), min 41 bytes, salt 16 bytes, canonical envelope
-- [ ] T021 [P] [US1] Unit tests over `vectors/test-vectors.json` (vectors and negative cases; envelope bytes)
-- [ ] T022 [US1] `POST /shares` + `GET /options` (`features`, expirations, max reads, limits, encryption, audiences)
-- [ ] T023 [US1] Functional refusal tests for create (SC-001 create rows) and the PHPUnit round trip (SC-002)
+- [ ] T030 [US1] `YopassClientBody` (raw body, forbidden members, allowlist) and `POST /shares` with idempotency
+- [ ] T031 [US1] `GET /options` (all FR-YC-040 members)
+- [ ] T032 [US1] Functional refusal tests for create (SC-001 create rows) and the PHPUnit round trip over every vector
+      (SC-002)
 
-## Phase 4: User Story 2 — password mode (P2)
+## Phase 5: User Story 2 — password mode (P2)
 
-- [ ] T030 [US2] Password mode gate (`allow_custom_password`), salt rules, `features.passwordMode`; tests incl. V3/V4
+- [ ] T040 [US2] Password-mode gate (`allow_custom_password`), `modes`, optional `sharing.min_password_length`
+      (Q-YC-15) published in `/options` and enforced by the web create page
 
-## Phase 5: User Story 3 — manage from the device (P2)
+## Phase 6: User Story 3 — manage from the device (P2)
 
-- [ ] T040 [US3] `YopassClientShareRows` (guard actions, `describe()` batch, URL without fragment)
-- [ ] T041 [US3] `GET /shares` (lister + `includes()`, paging, state filter), `GET /shares/{id}`
-- [ ] T042 [US3] `POST /shares/{id}/extend`, `POST /shares/{id}/revoke`, `DELETE /shares/{id}` with the 404 rules
-      (FR-YC-048) and the 409 mapping
-- [ ] T043 [P] [US3] Functional tests: foreign / out-of-context / unusable ids 404 on every share route; concurrent
-      revoke and delete; query budget 1 vs 50 (SC-004)
+- [ ] T050 [US3] `YopassClientShareRows` (guard actions incl. `extend` options, `describe()` batch, plain URL)
+- [ ] T051 [US3] `GET /shares` (lister, `includes()`, `audience` filter, paging), `GET /shares/{id}`
+- [ ] T052 [US3] Extend, revoke, delete with the 404 rules (FR-YC-048), the extend mapping and the 409 mapping
+- [ ] T053 [P] [US3] Functional tests: foreign / out-of-context / unusable ids 404 on every share route; concurrent revoke
+      and delete; query budget 1 vs 50 (SC-004)
 
-## Phase 6: User Story 4 — permission lost (P2)
+## Phase 7: User Stories 4–5 — read-only, module forbidden, logout (P2)
 
-- [ ] T050 [US4] `module_forbidden` path (token budget first, no `WWW-Authenticate`, `module` from config) + tests;
-      `401` for `null`; no oracle test (unknown token never 403)
+- [ ] T060 [US4] Read-only principal: `/options` flags, row actions, `403 insufficient_scope` on every write before any
+      body work (FR-YC-049)
+- [ ] T061 [US5] `module_forbidden` path; `401` for `null`; no-oracle test; `POST /logout` with and without a revoker
 
-## Phase 7: User Story 5 — integrator (P3) and cross-cutting
+## Phase 8: Reveal safety and data minimisation
 
-- [ ] T060 [P] Worker loop test (FR-YC-070, 500 rounds, flat memory)
-- [ ] T061 [P] SC-005: no `box` / `salt` / key / plaintext in answers, events or captured logs
-- [ ] T062 [P] Not-routed test: preview, delete-all, created, access log under the prefix (FR-YC-004)
-- [ ] T063 Demo: test resolver + token in `demo/symfony8`, stateless firewall, route import
-- [ ] T064 Playwright round trip (SC-003): key mode and password mode, consumed on second open, logs grepped
-- [ ] T065 [P] `docs/openapi/yopass-client-v1.yaml` + OpenAPI parity test (SC-007)
-- [ ] T066 [P] Docs: `docs/API.md`, `docs/PAYLOAD.md` (from `payload-contract.md`), CONFIGURATION, USAGE (events,
-      accessor), SECURITY (threat model, body-logging MUST), CONCURRENCY (409 per route), FRANKENPHP-WORKER-AUDIT,
-      UPGRADING 2.5.0, CHANGELOG
-- [ ] T067 Baseline traceability: `specs/001-baseline/code-inventory.md` rows for the new classes
-- [ ] T068 Coverage 100 % of new classes, PHPStan max, CS; house REQ audit GO; release 2.5.0 through the house flow
+- [ ] T070 Show / consume refuse a malformed stored ciphertext without spending a read (FR-YC-096, Q-YC-17 A)
+- [ ] T071 Blank the ciphertext on revoke, last read and (purge) expiry (Q-YC-14 A), both drivers, CONCURRENCY note
+
+## Phase 9: Cross-cutting
+
+- [ ] T080 [P] Worker loop test (FR-YC-070)
+- [ ] T081 [P] SC-005: no `box` / `salt` / key / plaintext in answers, events or logs; member-name scrub list (FR-YC-030)
+- [ ] T082 [P] Not-routed test: preview, delete-all, created, access log (FR-YC-004)
+- [ ] T083 Demo: test resolver + revoker + token in `demo/symfony8`, stateless firewall, route import
+- [ ] T084 Playwright round trip (SC-003), key and password mode
+- [ ] T085 [P] `docs/openapi/yopass-client-v1.yaml` + parity test (SC-007)
+- [ ] T086 [P] Docs: `docs/API.md`, `docs/PAYLOAD.md` (from `payload-contract.md`, with the vector SHA-256),
+      CONFIGURATION, USAGE, SECURITY, CONCURRENCY, FRANKENPHP-WORKER-AUDIT, UPGRADING 2.5.0, CHANGELOG
+- [ ] T087 Baseline traceability: `specs/001-baseline/code-inventory.md` rows for the new classes
+- [ ] T088 **Release gate** (SC-009) green, coverage 100 % of new classes, PHPStan max; house REQ audit GO; release
+      2.5.0 through the house flow
 
 ## Dependencies
 
-- T000 before everything. Phase 1 → Phase 2 → stories. US1 is the MVP; US2 depends on T020; US3 needs T013/T014;
-  T064 needs T022 and T063.
+- T000 first. Phase 1 (2.4.1) can ship before the rest; T001–T003 are reused by 2.5.0. Phase 2 → Phase 3 → stories.
+  US1 is the 2.5.0 MVP; T040 needs T026; Phase 6 needs T023 / T024; T084 needs T030 and T083; T088 last.
