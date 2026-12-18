@@ -78,6 +78,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Password shares with surrounding white space** (Q-YC-16). Affects every release **>= 1.0.0 < 2.4.1**, and only
+  passwords **typed on the reveal page**: the create page encrypted with the custom password exactly as typed, but the
+  reveal page trimmed what the recipient typed, so a password that started or ended with white space could never open
+  its share. A password carried in the link (`#decrypt_key=`) was never trimmed and was not affected. The create page
+  now refuses such a password with an inline error on the field (`yopass.error.password_whitespace`, all shipped
+  locales; error code `PASSWORD_WHITESPACE`; editing the field clears its `aria-invalid` flag). The reveal page tries the
+  password exactly as typed first and the trimmed value second, so shares created before this fix open with the
+  password their creator chose. White space is pinned to exactly what ECMAScript `String.prototype.trim()` removes
+  (U+0009–U+000D, U+0020, U+00A0, U+1680, U+2000–U+200A, U+2028, U+2029, U+202F, U+205F, U+3000, U+FEFF; not U+0085),
+  on both pages.
+- **A retry on the reveal page no longer spends another read**: after a wrong password or key, the reveal page decrypts
+  the ciphertext of the read it already spent instead of calling consume again. The ciphertext stays in page memory only
+  (never in the DOM or browser storage) and is dropped after a successful reveal, on `pagehide` and when the controller
+  disconnects.
+- **One page never spends two reads at once** (ZMO-L2): the auto-reveal and a click, or a double submit, shared no
+  state, so each sent its own consume. Concurrent reveals now share the consume in flight, the reveal button is disabled
+  (`aria-busy`) while it runs, a revealed secret is final (later reveals do nothing), and a late refusal never hides it.
+- **Load failures are no longer reported as a wrong key** (ZMO-I1): a network failure, a `5xx` (other than a configured
+  conflict) or an unreadable answer, and a decrypted secret that cannot be displayed, show `yopass.public.load_failed`
+  ("Could not load the secret. Try again.", all shipped locales; error code `LOAD_FAILED`) instead of "Incorrect key or
+  password". A display failure keeps the spent read's ciphertext, so its retry spends no read.
+- **Demo**: a migration brings a fresh demo database in line with the mapping (access log `share_ref`, list indexes,
+  index names); every consume failed on a fresh demo before (ZMO-L1).
+
+### Added
+
+- **Shared test vectors** `tests/vectors/yopass-v1.json` (share envelope v1: five good vectors with every intermediate in
+  hex, two size vectors, invalid payloads and one accepted edge case). Release gates: the bundle's own JavaScript
+  decrypts every good vector (Vitest), and ext-sodium rebuilds every good vector and a reference envelope check accepts
+  them and refuses every invalid payload (PHPUnit); native clients read the same file.
+
 ## [2.4.0] - 2026-12-15
 
 ### Changed

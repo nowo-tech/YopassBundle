@@ -54,6 +54,7 @@ yopass:
         file: Selecione um ficheiro.
         file_too_large: O ficheiro excede o limite de 512 KB.
         password: Introduza uma palavra-passe de desencriptação.
+        password_whitespace: 'A palavra-passe não pode começar nem terminar com um espaço. Remova os espaços e tente novamente.'
         invalid_ciphertext: O conteúdo encriptado enviado não é válido.
         file_not_enabled: A partilha de ficheiros não está ativada.
         create: Não foi possível criar o segredo.
@@ -160,6 +161,7 @@ yopass:
         key_help: Cole a chave recebida separadamente (ligação curta sem ?decrypt_key=).
         key_from_link: Chave carregada a partir da ligação.
         invalid_key: Chave ou palavra-passe incorreta.
+        load_failed: 'Não foi possível carregar o segredo. Tente novamente.'
         conflict: "O segredo está ocupado neste momento; não foi aberto. Tente novamente dentro de momentos."
         conflict_committed: "Esta ligação pode ter acabado de ser aberta. Recarregue a página para ver se ainda está disponível."
 settings:
