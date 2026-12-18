@@ -62,8 +62,8 @@ final class YopassClientIdempotencyTest extends TestCase
         self::assertSame('share-1', $record->getShareId());
         self::assertSame('user-1', $record->getUserId());
 
-        $idempotency->complete('tok-1', self::KEY);
-        $idempotency->abandon('tok-1', self::KEY);
+        $idempotency->complete('tok-1', self::KEY, 'share-1');
+        $idempotency->abandon('tok-1', self::KEY, 'share-1');
         self::assertNotNull($this->store->find('tok-1', self::KEY), 'the write unit owns the claim: abandon leaves it');
 
         $this->expectException(YopassIdempotencyKeyTakenException::class);
@@ -76,11 +76,48 @@ final class YopassClientIdempotencyTest extends TestCase
         ($idempotency->claimer($this->principal, self::KEY, 'hash', 'create'))('share-1');
         self::assertSame(YopassClientIdempotency::STATUS_PENDING, $this->store->find('tok-1', self::KEY)?->getStatus());
 
-        $idempotency->complete('tok-1', self::KEY);
+        $idempotency->complete('tok-1', self::KEY, 'share-1');
         self::assertSame(YopassClientIdempotency::STATUS_CREATED, $this->store->find('tok-1', self::KEY)?->getStatus());
+        $idempotency->abandon('tok-1', self::KEY, 'share-1');
+        self::assertNotNull($this->store->find('tok-1', self::KEY), 'A completed claim is never released.');
+    }
 
-        $idempotency->abandon('tok-1', self::KEY);
+    /**
+     * ZMT-L3: a request releases or completes only its own claim; a claim that never ran releases nothing.
+     */
+    public function testARequestReleasesOnlyItsOwnClaim(): void
+    {
+        $idempotency = new YopassClientIdempotency($this->store, '24 hours', $this->clock);
+        ($idempotency->claimer($this->principal, self::KEY, 'hash', 'create'))('share-new');
+
+        $idempotency->abandon('tok-1', self::KEY, 'share-old');
+        $idempotency->abandon('tok-1', self::KEY, null);
+        $idempotency->complete('tok-1', self::KEY, 'share-old');
+        self::assertSame(YopassClientIdempotency::STATUS_PENDING, $this->store->find('tok-1', self::KEY)?->getStatus(), 'Another request\'s claim is left alone.');
+
+        $idempotency->abandon('tok-1', self::KEY, 'share-new');
         self::assertNull($this->store->find('tok-1', self::KEY));
+    }
+
+    /**
+     * ZMT-L3: a pending claim of a request that died is abandoned after a short lease, not after the whole TTL.
+     */
+    public function testAPendingClaimExpiresAfterItsLease(): void
+    {
+        $idempotency = new YopassClientIdempotency($this->store, '24 hours', $this->clock);
+        ($idempotency->claimer($this->principal, self::KEY, 'hash', 'create'))('share-1');
+
+        $this->clock->modify('+' . YopassClientIdempotency::PENDING_LEASE_SECONDS . ' seconds');
+        self::assertNotNull($idempotency->lookup('tok-1', self::KEY), 'Within the lease the claim stands (409 to a retry).');
+
+        $this->clock->modify('+1 second');
+        self::assertNull($idempotency->lookup('tok-1', self::KEY));
+        self::assertNull($this->store->find('tok-1', self::KEY));
+
+        ($idempotency->claimer($this->principal, self::KEY, 'hash', 'create'))('share-2');
+        $idempotency->complete('tok-1', self::KEY, 'share-2');
+        $this->clock->modify('+1 hour');
+        self::assertSame('share-2', $idempotency->lookup('tok-1', self::KEY)?->getShareId(), 'A completed record keeps the whole TTL.');
     }
 
     public function testExpiredRecordsAreRemoved(): void

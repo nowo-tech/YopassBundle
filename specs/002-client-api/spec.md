@@ -12,8 +12,8 @@ default and no public signature changes; a **2.4.1** patch for the web password 
 **Input**: host request YP-CLIENT-API (2026-12-18): "a stateless bearer API so a native client holding a device token
 can share a secret like the web does; the plaintext and the key never reach the server". Client contract points
 Q-SEC-1 … 30 (desktop client plan, 2026-12-18), answered in [§Q-SEC map](#q-sec-map).
-**House references**: ChatKitBundle client API v1 (`src/ClientApi`, `docs/API.md`, `docs/openapi/chat-client-v1.yaml`,
-`specs/003-client-api-v1`); the house API versioning rule (`/<segment>/v<N>`); REQ-RUNTIME-003
+**House references**: the house's other bearer client API v1 (guard, call attribute, ports, error envelope, OpenAPI
+parity test); the house API versioning rule (`/<segment>/v<N>`); REQ-RUNTIME-003
 ([`docs/CONCURRENCY.md`](../../docs/CONCURRENCY.md)); REQ-ARCH-001 rule 3 (framework-free ports).
 **Plan**: [`plan.md`](plan.md) · **Tasks**: [`tasks.md`](tasks.md) · **Payload contract**:
 [`payload-contract.md`](payload-contract.md) · **Test vectors (release gate)**:
@@ -600,7 +600,7 @@ host's.
 | Client scrubbing hides fields | No member name collides with the client's credential names (FR-YC-030) |
 | Format mismatch burns the recipient's read | Shared vectors gate the release (FR-YC-095); the API refuses malformed envelopes; the show page refuses a malformed stored ciphertext before any consume (FR-YC-096); the web reveal keeps the consumed ciphertext for password retries (Q-YC-16) |
 | Weak password | Argon2id interactive as the web; clients refuse < 8 characters (OD-9); web minimum: Q-YC-15 |
-| Key in clipboard / chat previews | Documented in SECURITY; chat tools should not unfurl share links and should mask `#decrypt_key=` in previews (ChatKit side, outside this spec) |
+| Key in clipboard / chat previews | Documented in SECURITY; chat tools should not unfurl share links and should mask `#decrypt_key=` in previews (the chat tool's side, outside this spec) |
 
 ### Worker-mode statelessness
 
@@ -688,7 +688,7 @@ How each client contract point (Q-SEC-1 … 30) is answered.
 | 27 | Device family | Host |
 | 28 | Context | FR-YC-013 (required on every route with a policy); Q-YC-13; organisation-only accounts: the host policy's `allows()` |
 | 29 | Audit | FR-YC-060, FR-YC-061 |
-| 30 | Clipboard / chat | FR-YC-080 (SECURITY) and the security table; chat unfurl / masking is ChatKit's |
+| 30 | Clipboard / chat | FR-YC-080 (SECURITY) and the security table; chat unfurl / masking belongs to the chat tool |
 
 ---
 
@@ -766,7 +766,7 @@ the line **Decided** under it is binding.
 
 - **A** snake_case (`max_reads`, `expires_at`, `can_create`). *(recommended: the consuming client's contract and the
   host's other device APIs use it)*
-- **B** camelCase as ChatKit.
+- **B** camelCase.
 
 ### Q-YC-7 — The access policy without a security token
 
@@ -826,7 +826,7 @@ The role-based default `ConfigurableYopassAccessChecker` reads the security toke
 
 - **A** With a policy the header is required on every route, bound tokens included (it must equal the bound key).
   *(recommended: the client sends it always; one rule)*
-- **B** Bound tokens may omit it (ChatKit's rule).
+- **B** Bound tokens may omit it.
 
 ### Q-YC-14 — Blank the ciphertext when a share can no longer be read
 

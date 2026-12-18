@@ -80,14 +80,33 @@ final readonly class DoctrineMongoClientIdempotencyStore implements YopassClient
         );
     }
 
-    public function complete(string $tokenId, string $key, int $status): void
+    public function complete(string $tokenId, string $key, int $status, ?string $shareId = null): void
     {
-        $this->collection()->updateOne(['_id' => self::id($tokenId, $key)], ['$set' => ['status' => $status]]);
+        $this->collection()->updateOne($this->own($tokenId, $key, $shareId), ['$set' => ['status' => $status]]);
     }
 
-    public function release(string $tokenId, string $key): void
+    public function release(string $tokenId, string $key, ?string $shareId = null): void
     {
-        $this->collection()->deleteOne(['_id' => self::id($tokenId, $key)]);
+        $filter = $this->own($tokenId, $key, $shareId);
+        if ($shareId !== null) {
+            $filter['status'] = YopassClientIdempotency::STATUS_PENDING;
+        }
+        $this->collection()->deleteOne($filter);
+    }
+
+    /**
+     * The document of this token id and key; with a share id, only while it is the claim for that share.
+     *
+     * @return array<string, string>
+     */
+    private function own(string $tokenId, string $key, ?string $shareId): array
+    {
+        $filter = ['_id' => self::id($tokenId, $key)];
+        if ($shareId !== null) {
+            $filter['share_id'] = $shareId;
+        }
+
+        return $filter;
     }
 
     public function removeOlderThan(DateTimeImmutable $before, ?string $tokenId = null): int

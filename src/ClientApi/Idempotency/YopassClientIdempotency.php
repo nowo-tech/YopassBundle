@@ -42,6 +42,12 @@ final readonly class YopassClientIdempotency
     /** The status of a claim whose insert has not committed yet (stores without a transaction around both). */
     public const STATUS_PENDING = 0;
 
+    /**
+     * ZMT-L3: a pending claim older than this (a request that died between its claim and its completion) is treated as
+     * abandoned, so a retry is not answered `409` for the whole TTL.
+     */
+    public const PENDING_LEASE_SECONDS = 60;
+
     /** An accepted key. */
     public const KEY_PATTERN = '/^[A-Za-z0-9_-]{16,128}$/D';
 
@@ -89,13 +95,23 @@ final readonly class YopassClientIdempotency
     }
 
     /**
-     * The live record of this token's key, or null; an expired record is removed and answers null.
+     * The live record of this token's key, or null; an expired record is removed and answers null. A pending claim older
+     * than {@see PENDING_LEASE_SECONDS} is removed too (only that claim, ZMT-L3) and answers null.
      */
     public function lookup(string $tokenId, string $key): ?ClientIdempotencyRecord
     {
         $record = $this->store->find($tokenId, $key);
-        if ($record instanceof ClientIdempotencyRecord && $record->getCreatedAt() < $this->cutoff()) {
+        if (!$record instanceof ClientIdempotencyRecord) {
+            return null;
+        }
+        if ($record->getCreatedAt() < $this->cutoff()) {
             $this->store->release($tokenId, $key);
+
+            return null;
+        }
+        $leaseEnd = $this->now()->modify('-' . self::PENDING_LEASE_SECONDS . ' seconds');
+        if ($record->getStatus() === self::STATUS_PENDING && $record->getCreatedAt() < $leaseEnd) {
+            $this->store->release($tokenId, $key, (string) $record->getShareId());
 
             return null;
         }
@@ -119,23 +135,25 @@ final readonly class YopassClientIdempotency
     }
 
     /**
-     * Marks a pending claim done after its insert (stores without a transaction around both).
+     * Marks this request's pending claim (for `$shareId`) done after its insert (stores without a transaction around
+     * both).
      */
-    public function complete(string $tokenId, string $key): void
+    public function complete(string $tokenId, string $key, string $shareId): void
     {
         if (!$this->atomicClaim) {
-            $this->store->complete($tokenId, $key, self::STATUS_CREATED);
+            $this->store->complete($tokenId, $key, self::STATUS_CREATED, $shareId);
         }
     }
 
     /**
-     * Releases a pending claim whose insert failed (stores without a transaction around both; with the write unit the
-     * rollback already removed it, and releasing could remove another request's claim).
+     * Releases this request's pending claim whose insert failed (stores without a transaction around both; with the
+     * write unit the rollback already removed it). Only the claim for `$shareId` goes (ZMT-L3): a newer request's claim
+     * on the same key stays. Null (the claim never ran) releases nothing.
      */
-    public function abandon(string $tokenId, string $key): void
+    public function abandon(string $tokenId, string $key, ?string $shareId): void
     {
-        if (!$this->atomicClaim) {
-            $this->store->release($tokenId, $key);
+        if (!$this->atomicClaim && $shareId !== null) {
+            $this->store->release($tokenId, $key, $shareId);
         }
     }
 

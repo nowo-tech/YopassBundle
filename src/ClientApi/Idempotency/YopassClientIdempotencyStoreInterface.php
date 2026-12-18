@@ -29,14 +29,16 @@ interface YopassClientIdempotencyStoreInterface
     public function find(string $tokenId, string $key): ?ClientIdempotencyRecord;
 
     /**
-     * Sets the status of the record of this token id and key (a pending claim completed after its insert).
+     * Sets the status of the record of this token id and key (a pending claim completed after its insert). With
+     * `$shareId` (ZMT-L3), only while the record is still the claim for that share id.
      */
-    public function complete(string $tokenId, string $key, int $status): void;
+    public function complete(string $tokenId, string $key, int $status, ?string $shareId = null): void;
 
     /**
-     * Removes the record of this token id and key (a claim whose write failed, an expired record).
+     * Removes the record of this token id and key (an expired record). With `$shareId` (ZMT-L3), only while it is
+     * still the pending claim for that share id: a request releases its own claim, never a newer request's.
      */
-    public function release(string $tokenId, string $key): void;
+    public function release(string $tokenId, string $key, ?string $shareId = null): void;
 
     /**
      * Removes the records created before `$before`; with `$tokenId`, only that token's. Returns the number removed.

@@ -200,11 +200,10 @@ final readonly class ShareCommands implements ShareCommandsInterface
 
     public function deleteAllOf(CreatorId $creator, ?string $actorId = null): int
     {
-        // 2.5.0 (FR-YC-072): the person's client API idempotency rows go with their shares.
-        $this->idempotency?->removeAllOfUser($creator->getId());
-
         if (!$this->namesCreator($creator)) {
             // 2.1.1 (YD1-L3): an id that cannot name a creator has no shares, as an unknown id.
+            $this->idempotency?->removeAllOfUser($creator->getId());
+
             return 0;
         }
 
@@ -222,6 +221,9 @@ final readonly class ShareCommands implements ShareCommandsInterface
                 YopassEvents::SHARES_BULK_DELETED,
             );
         }
+        // 2.5.0 (FR-YC-072, ZMT-L1): the person's client API idempotency rows go after their shares, so the shares are
+        // erased even where that table does not exist yet (the store then logs a warning).
+        $this->idempotency?->removeAllOfUser($creator->getId());
 
         return $removed;
     }

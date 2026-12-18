@@ -14,6 +14,7 @@ use Nowo\YopassBundle\ClientApi\YopassClientApiController;
 use Nowo\YopassBundle\ClientApi\YopassClientApiGuard;
 use Nowo\YopassBundle\ClientApi\YopassClientApiRouteLoader;
 use Nowo\YopassBundle\ClientApi\YopassClientRateLimits;
+use Nowo\YopassBundle\ClientApi\YopassClientShareRows;
 use Nowo\YopassBundle\Creator\DoctrineCreatorReferenceResolver;
 use Nowo\YopassBundle\DependencyInjection\Compiler\ClientApiPortsPass;
 use Nowo\YopassBundle\DependencyInjection\Configuration;
@@ -73,6 +74,22 @@ final class YopassExtensionClientApiTest extends TestCase
         self::assertNull($limits->getArgument('$perIp'));
         self::assertInstanceOf(Definition::class, $limits->getArgument('$perToken'));
         self::assertSame('app_client_idempotency', $container->getDefinition(SecureShareMetadataListener::class)->getArgument('$idempotencyTableName'));
+        self::assertFalse($container->getDefinition(YopassClientShareRows::class)->getArgument('$strictExtraKeys'), 'No environment: lenient.');
+    }
+
+    /**
+     * ZMT-I1 (FR-YC-016): a broken audience `extra` key throws in the test environment only, not in dev.
+     */
+    public function testBrokenExtraKeysThrowInTheTestEnvironmentOnly(): void
+    {
+        foreach (['test' => true, 'dev' => false, 'prod' => false] as $environment => $strict) {
+            $container = new ContainerBuilder();
+            $container->setParameter('kernel.debug', true);
+            $container->setParameter('kernel.environment', $environment);
+            (new YopassExtension())->load([['user_class' => 'App\\Entity\\User', 'client_api' => ['principal_resolver' => 'app.resolver']]], $container);
+
+            self::assertSame($strict, $container->getDefinition(YopassClientShareRows::class)->getArgument('$strictExtraKeys'), $environment);
+        }
     }
 
     public function testTheMongoDriverKeepsTheRecordsInACollection(): void

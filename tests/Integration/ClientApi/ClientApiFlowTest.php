@@ -18,6 +18,7 @@ use Nowo\YopassBundle\Event\ShareRevokedEvent;
 use Nowo\YopassBundle\Event\YopassEvents;
 use Nowo\YopassBundle\Repository\ShareRepositoryInterface;
 use Nowo\YopassBundle\Tests\Support\ClientApi\QueryCounter;
+use Nowo\YopassBundle\Tests\Support\SecretCapturingLogger;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -416,6 +417,26 @@ final class ClientApiFlowTest extends ClientApiKernelTestCase
         self::assertTrue($kept['actions']['revoke']);
         self::assertError($this->call('DELETE', 'shares/' . $kept['id']), 404, 'not_found');
         self::assertSame('revoked', self::json($this->call('POST', 'shares/' . $kept['id'] . '/revoke'))['state']);
+    }
+
+    /**
+     * ZMT-L2 (FR-YC-046a): when the context policy does not include a share just created (the host's listener has not
+     * recorded its context), the 201 row offers no action, because the next call on it would be the one 404.
+     */
+    public function testACreatedShareTheContextPolicyDoesNotIncludeOffersNoAction(): void
+    {
+        $this->boot();
+        $policy             = $this->policy();
+        $policy->onIncludes = static function (string $id) use ($policy): void {
+            $policy->contexts[$id] = 'elsewhere';
+        };
+
+        $row = $this->create();
+
+        self::assertSame(['extend' => false, 'revoke' => false, 'delete' => false], $row['actions']);
+        self::assertError($this->call('DELETE', 'shares/' . $row['id']), 404, 'not_found');
+        $shares = array_column(array_column($this->service('logger', SecretCapturingLogger::class)->records, 'context'), 'share');
+        self::assertContains($row['id'], $shares, 'The disagreement is logged.');
     }
 
     /**

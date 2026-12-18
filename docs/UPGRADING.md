@@ -142,7 +142,9 @@
 
 From **2.4.x**: `composer update nowo-tech/yopass-bundle`, then `assets:install`. **One schema change**: a new table (or
 MongoDB collection) for the client API's `Idempotency-Key` records. It is created for every relational host, also with
-the client API off, so erasure (`ShareCommands::deleteAllOf()`) and the purge command always find it. No configuration
+the client API off, so erasure (`ShareCommands::deleteAllOf()`) and the purge command always find it. **Run the
+migration even if you never enable the client API: erasure and the purge use the table.** Until it exists, erasure still
+removes the person's shares and logs a warning naming the missing table. No configuration
 change is required; the client API stays off until you set `nowo_yopass.client_api.principal_resolver`
 ([API.md](API.md)).
 
@@ -177,7 +179,9 @@ change is required; the client API stays off until you set `nowo_yopass.client_a
   `PASSWORD_TOO_SHORT`). Set `0` to keep the old behaviour. Existing shares are not affected.
 - **Ciphertext blanking**: a revoked share, the last read of a share, and (through `nowo:yopass:purge-old-shares`) every
   expired, revoked or consumed share now have their stored ciphertext emptied while the row stays until retention. A
-  host reading `ciphertext` of inactive shares directly gets an empty string.
+  host reading `ciphertext` of inactive shares directly gets an empty string. The last-read blanking is built into the
+  bundle's ORM and MongoDB repositories; a custom-driver repository keeps the ciphertext until the purge runs, and only
+  if it implements `CiphertextBlankingShareRepositoryInterface` (revoke still blanks through the entity).
 - **Damaged envelopes**: the public consume refuses a stored ciphertext that is not a valid envelope v1 (or a legacy
   box) without spending a read (`422 {"status":"damaged"}`).
 - **Custom driver + relation mapping**: a bare creator id given to the id-based ports (`ShareCommands::create()`, the
@@ -187,6 +191,17 @@ change is required; the client API stays off until you set `nowo_yopass.client_a
   `getClientOrigin()` / `getChannel()` (trailing optional constructor argument; `null` for the web and the console).
 - **Behind a proxy**: the client API builds share links from the request's origin; set `framework.trusted_hosts` (and
   `trusted_proxies`) before you turn it on ([SECURITY.md](SECURITY.md)).
+- **Access policy**: the default policy now decides on the `UserRef` it is given whenever the security token's user is
+  not that person (the client API has no token of its own; in a kept-alive worker the token storage can still hold the
+  previous request's user). The web, which passes the signed-in user, is unchanged. A custom
+  `YopassAccessPolicyInterface` must decide from the `UserRef` too, never from `Security`.
+- **List listeners**: `ShareListQueryEvent` gains `getState()` / `getStateInstant()` (the client API's
+  `?state=active|inactive`). An `overrideList()` listener should honour them (see CONFIGURATION). A custom repository
+  can implement `StateFilteringShareRepositoryInterface` so the filtered list pages in its query; without it the list is
+  scanned in pages, at most 1000 shares.
+- **Before turning the client API on** (see [SECURITY.md](SECURITY.md#client-api-250)): a `security: false` firewall for
+  `<prefix>/yopass/v1`; `trusted_hosts` and `trusted_proxies`; no request-body logging on that path; a shared
+  `cache.app` pool on multi-node deployments, since the budgets live there.
 
 ## To 2.4.2
 

@@ -159,11 +159,21 @@ the same key.
 `Idempotency-Key` (`^[A-Za-z0-9_-]{16,128}$`) is **required** on `POST /shares` and optional on the other writes. The
 same key and body replays the first answer (`Idempotent-Replayed: true`; a create replays the share's current row); the
 same key with another body is `422 idempotency_key_reused`. Records live `client_api.idempotency_ttl` (24 hours) in
-`<table_prefix>client_idempotency` (ORM) or the `<table_prefix>client_idempotency` collection (MongoDB) and are removed
-by `nowo:yopass:purge-old-shares` and on create. With the ORM the claim is the first statement of the insert's unit of
-work: two concurrent creates with one key produce one share; the second replays the first or answers `409 conflict`
-(`CONFLICT_001`, `Retry-After`). A failed write leaves no record. Erasure (`ShareCommands::deleteAllOf()`) removes the
-person's records.
+the `yopass_client_idempotency` table (ORM) or collection (MongoDB) (`table_prefix` without its trailing `_`, then
+`_client_idempotency`) and are removed by `nowo:yopass:purge-old-shares` and on create. With the ORM the claim is the
+first statement of the insert's unit of work: two concurrent creates with one key produce one share; the second replays
+the first or answers `409 conflict` (`CONFLICT_001`, `Retry-After`). A failed write leaves no record. Erasure
+(`ShareCommands::deleteAllOf()`) removes the person's records.
+
+Without a transaction around the claim and the insert (MongoDB, the custom driver), the claim is written first as
+pending and completed after the insert; a request releases or completes only its own claim. A pending claim whose
+request died is treated as abandoned after `YopassClientIdempotency::PENDING_LEASE_SECONDS` (60 s): until then a retry
+with that key answers `409 CONFLICT_001`, afterwards the key is processed as new (a share the dead request may have
+inserted stays, without its key). A `409` that persists longer than that needs the user's decision, not a new key.
+
+**Optional keys (extend, revoke, delete) protect sequential retries only.** The key is looked up before the write and
+remembered after it, not claimed first: two concurrent requests with the same key both run (the guard checks both), so
+the second may answer `409 not_extended`, a second `share_extended` event, or `404` for a delete, instead of a replay.
 
 ## Errors
 
@@ -187,7 +197,11 @@ value is kept; a registered `nowo-tech/correlation-contract` provider wins), `Ca
 
 ## Rate limits
 
-Fixed one-minute windows in `cache.app` (shared by every worker), published in `/options.limits`; `0` turns one off.
+Fixed one-minute windows in `cache.app` (shared by every worker of one server), published in `/options.limits`; `0`
+turns one off. The budgets are approximate: the windows are fixed (up to twice a budget across a window boundary) and
+not locked, so concurrent requests can overshoot one slightly. **On several servers, back `cache.app` with a shared pool
+(Redis or similar)**; a filesystem pool counts per server. Requests whose client IP is unknown share one per-IP bucket,
+and behind a proxy every client looks like the proxy: set `framework.trusted_proxies`.
 
 | Budget | Default |
 |---|---|

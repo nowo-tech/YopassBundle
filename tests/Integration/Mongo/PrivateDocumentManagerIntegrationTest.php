@@ -168,6 +168,18 @@ final class PrivateDocumentManagerIntegrationTest extends TestCase
         self::assertSame(1, $store->removeOlderThan(new DateTimeImmutable('2026-06-01')));
         $store->release('tok-1', 'key-b');
         self::assertNull($store->find('tok-1', 'key-b'));
+        // ZMT-L3: completing or releasing with a share id touches only that pending claim.
+        $store->claim($record('tok-5', 'key-a', 'ann', 0, new DateTimeImmutable()));
+        $store->release('tok-5', 'key-a', 'other-share');
+        $store->complete('tok-5', 'key-a', 201, 'other-share');
+        self::assertSame(0, $store->find('tok-5', 'key-a')?->getStatus());
+        $store->complete('tok-5', 'key-a', 201, 'share-1');
+        $store->release('tok-5', 'key-a', 'share-1');
+        self::assertSame(201, $store->find('tok-5', 'key-a')?->getStatus(), 'A completed record is never released as a claim.');
+        $store->release('tok-5', 'key-a');
+        $store->claim($record('tok-5', 'key-a', 'ann', 0, new DateTimeImmutable()));
+        $store->release('tok-5', 'key-a', 'share-1');
+        self::assertNull($store->find('tok-5', 'key-a'));
         $store->claim($record('tok-4', 'key-a', 'carol', 201, $old));
         self::assertSame(1, $store->removeAllOfUser('carol'));
     }

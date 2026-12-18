@@ -374,7 +374,9 @@ final class YopassExtension extends Extension implements PrependExtensionInterfa
             '$publicRouteName' => $config['routes']['public_show']['name'],
             '$audiences'       => $optional($api['audience_policy']),
             '$logger'          => new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE),
-            '$strictExtraKeys' => '%kernel.debug%',
+            // FR-YC-016, ZMT-I1: a broken audience `extra` key throws in the test environment only (dropped and logged
+            // elsewhere, dev included).
+            '$strictExtraKeys' => $container->hasParameter('kernel.environment') && $container->getParameter('kernel.environment') === 'test',
         ]));
         $container->setDefinition(YopassClientApiController::class, (new Definition(YopassClientApiController::class, [
             '$guard'              => new Reference(YopassClientApiGuard::class),
@@ -424,7 +426,7 @@ final class YopassExtension extends Extension implements PrependExtensionInterfa
         }
 
         if ($container->hasDefinition(YopassEntityManager::class)) {
-            $container->setDefinition(DoctrineOrmClientIdempotencyStore::class, new Definition(DoctrineOrmClientIdempotencyStore::class, [new Reference(YopassEntityManager::class)]));
+            $container->setDefinition(DoctrineOrmClientIdempotencyStore::class, new Definition(DoctrineOrmClientIdempotencyStore::class, [new Reference(YopassEntityManager::class), new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE)]));
 
             return DoctrineOrmClientIdempotencyStore::class;
         }

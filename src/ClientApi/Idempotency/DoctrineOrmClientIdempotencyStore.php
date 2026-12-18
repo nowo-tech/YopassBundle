@@ -6,11 +6,13 @@ namespace Nowo\YopassBundle\ClientApi\Idempotency;
 
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\TableNotFoundException;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Nowo\YopassBundle\Doctrine\YopassEntityManager;
 use Nowo\YopassBundle\Entity\ClientIdempotencyRecord;
+use Psr\Log\LoggerInterface;
 
 use function is_numeric;
 use function is_string;
@@ -28,8 +30,12 @@ use function is_string;
  */
 final readonly class DoctrineOrmClientIdempotencyStore implements YopassClientIdempotencyStoreInterface
 {
+    /**
+     * @param LoggerInterface|null $logger 2.5.0 (ZMT-L1): warned when erasure meets a host without the table yet
+     */
     public function __construct(
         private YopassEntityManager $ownManager,
+        private ?LoggerInterface $logger = null,
     ) {
     }
 
@@ -89,14 +95,33 @@ final readonly class DoctrineOrmClientIdempotencyStore implements YopassClientId
         );
     }
 
-    public function complete(string $tokenId, string $key, int $status): void
+    public function complete(string $tokenId, string $key, int $status, ?string $shareId = null): void
     {
-        $this->connection()->update($this->table(), ['status' => $status], ['token_id' => $tokenId, 'idempotency_key' => $key], ['status' => Types::SMALLINT]);
+        $this->connection()->update($this->table(), ['status' => $status], $this->own($tokenId, $key, $shareId), ['status' => Types::SMALLINT]);
     }
 
-    public function release(string $tokenId, string $key): void
+    public function release(string $tokenId, string $key, ?string $shareId = null): void
     {
-        $this->connection()->delete($this->table(), ['token_id' => $tokenId, 'idempotency_key' => $key]);
+        $criteria = $this->own($tokenId, $key, $shareId);
+        if ($shareId !== null) {
+            $criteria['status'] = YopassClientIdempotency::STATUS_PENDING;
+        }
+        $this->connection()->delete($this->table(), $criteria);
+    }
+
+    /**
+     * The row of this token id and key; with a share id, only while it is the claim for that share.
+     *
+     * @return array<string, string>
+     */
+    private function own(string $tokenId, string $key, ?string $shareId): array
+    {
+        $criteria = ['token_id' => $tokenId, 'idempotency_key' => $key];
+        if ($shareId !== null) {
+            $criteria['share_id'] = $shareId;
+        }
+
+        return $criteria;
     }
 
     public function removeOlderThan(DateTimeImmutable $before, ?string $tokenId = null): int
@@ -112,9 +137,19 @@ final readonly class DoctrineOrmClientIdempotencyStore implements YopassClientId
         return (int) $builder->executeStatement();
     }
 
+    /**
+     * ZMT-L1: a host that has not run the 2.5.0 migration yet has no table; erasure of the person's shares must still
+     * work, so that case removes nothing and logs a warning naming the table.
+     */
     public function removeAllOfUser(string $userId): int
     {
-        return (int) $this->connection()->delete($this->table(), ['user_id' => $userId]);
+        try {
+            return (int) $this->connection()->delete($this->table(), ['user_id' => $userId]);
+        } catch (TableNotFoundException) {
+            $this->logger?->warning('nowo_yopass: the client API idempotency table {table} does not exist; run the 2.5.0 migration (UPGRADING "To 2.5.0"). Erasure went on without it.', ['table' => $this->table()]);
+
+            return 0;
+        }
     }
 
     private function manager(): EntityManagerInterface

@@ -5,7 +5,7 @@
 
 ## Summary
 
-Add a stateless bearer JSON API at `<prefix>/yopass/v1`, modelled on ChatKitBundle's client API v1 (guard, call
+Add a stateless bearer JSON API at `<prefix>/yopass/v1`, modelled on the house's other bearer client API v1 (guard, call
 attribute, ports, error envelope, OpenAPI parity test), calling the bundle's existing share services so the access
 rules and the units of work stay those of the web. The plan follows the
 owner's decisions (Q-YC-1 … Q-YC-17 as recommended, 2026-12-18).
@@ -82,7 +82,7 @@ owner's decisions (Q-YC-1 … Q-YC-17 as recommended, 2026-12-18).
   retries; optional `sharing.min_password_length` (Q-YC-15).
 - Retention / revoke / consume (Q-YC-14 A): blank the ciphertext in the same conditional writes.
 - Translations: none new for the API (labels reuse `yopass.expires.*`); `module_forbidden` message is English in the
-  body (clients show their own text), as ChatKit.
+  body (clients show their own text).
 
 ## Decisions
 

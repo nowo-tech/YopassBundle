@@ -33,17 +33,20 @@ final class InMemoryIdempotencyStore implements YopassClientIdempotencyStoreInte
         return $this->records[$tokenId . "\0" . $key] ?? null;
     }
 
-    public function complete(string $tokenId, string $key, int $status): void
+    public function complete(string $tokenId, string $key, int $status, ?string $shareId = null): void
     {
         $record = $this->find($tokenId, $key);
-        if ($record instanceof ClientIdempotencyRecord) {
+        if ($record instanceof ClientIdempotencyRecord && ($shareId === null || $record->getShareId() === $shareId)) {
             $this->records[$tokenId . "\0" . $key] = new ClientIdempotencyRecord($tokenId, $key, $record->getUserId(), $record->getBodyHash(), $record->getRoute(), $record->getShareId(), $status, $record->getCreatedAt());
         }
     }
 
-    public function release(string $tokenId, string $key): void
+    public function release(string $tokenId, string $key, ?string $shareId = null): void
     {
-        unset($this->records[$tokenId . "\0" . $key]);
+        $record = $this->find($tokenId, $key);
+        if ($shareId === null || ($record?->getShareId() === $shareId && $record->getStatus() === 0)) {
+            unset($this->records[$tokenId . "\0" . $key]);
+        }
     }
 
     public function removeOlderThan(DateTimeImmutable $before, ?string $tokenId = null): int

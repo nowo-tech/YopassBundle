@@ -663,7 +663,9 @@ Off (no route) until `principal_resolver` is set. Contract and host guide: [API.
 | `client_api.limits.creates_per_person_per_minute` | `10` | Creates per person (all their tokens). |
 | `client_api.limits.logout_per_token_per_minute` | `10` | Logouts per token. |
 
-Requires `symfony/rate-limiter`, the `cache.app` pool, and `routes.public_show.path` ending with `/{id}`.
+Requires `symfony/rate-limiter`, the `cache.app` pool, and `routes.public_show.path` ending with `/{id}`. The budgets
+live in `cache.app`: on several servers back it with a shared pool (Redis or similar), and set
+`framework.trusted_proxies` behind a proxy ([API.md](API.md#rate-limits)).
 
 ## Conflict response (concurrency)
 

@@ -304,8 +304,15 @@ final readonly class YopassClientApiController
         $origin            = new ShareClientOrigin($principal->channel, $principal->tokenId, $call->contextKey, is_string($audience) ? $audience : null);
 
         $this->idempotency->purgeExpiredOf($principal->tokenId);
+        // ZMT-L3: the share id this request claimed with, so it completes or releases only its own claim.
+        $claimer = $this->idempotency->claimer($principal, $key, $hash, YopassClientApiGuard::ROUTE_CREATE);
+        $claimed = null;
+        $claim   = static function (string $shareId) use ($claimer, &$claimed): void {
+            $claimer($shareId);
+            $claimed = $shareId;
+        };
         try {
-            $view = $this->commands->create($principal->creatorId(), $data, $origin, $this->idempotency->claimer($principal, $key, $hash, YopassClientApiGuard::ROUTE_CREATE));
+            $view = $this->commands->create($principal->creatorId(), $data, $origin, $claim);
         } catch (YopassIdempotencyKeyTakenException) {
             // A concurrent request with the same key committed first (or still holds it).
             $record = $this->idempotency->lookup($principal->tokenId, $key);
@@ -317,15 +324,15 @@ final readonly class YopassClientApiController
         } catch (ShareCommandException $refused) {
             // Defence in depth: every rule ShareCommands checks was checked above against the same configuration.
             // @codeCoverageIgnoreStart
-            $this->idempotency->abandon($principal->tokenId, $key);
+            $this->idempotency->abandon($principal->tokenId, $key, $claimed);
             $this->guard->refuse($request, $call, Response::HTTP_UNPROCESSABLE_ENTITY, 'invalid_field', [], ['reason' => $refused->errorCode]);
             // @codeCoverageIgnoreEnd
         } catch (Throwable $failure) {
-            $this->idempotency->abandon($principal->tokenId, $key);
+            $this->idempotency->abandon($principal->tokenId, $key, $claimed);
 
             throw $failure;
         }
-        $this->idempotency->complete($principal->tokenId, $key);
+        $this->idempotency->complete($principal->tokenId, $key, $view->id);
 
         $share = $this->load($view->id);
         if (!$share instanceof SecureShare) {
@@ -519,7 +526,18 @@ final readonly class YopassClientApiController
 
     private function created(YopassClientCall $call, SecureShare $share, bool $replayed): JsonResponse
     {
-        $row      = $this->rows->one($call, $share, $this->canManage($call), $this->now());
+        // ZMT-L2 (FR-YC-046a): a share the context policy does not include yet could not be managed by the next call
+        // (`404`), so its row offers no action; the disagreement is logged as on the list.
+        $now       = $this->now();
+        $canManage = $this->canManage($call);
+        if ($canManage && !$this->includes($call, $share, $now)) {
+            $canManage = false;
+            $this->logger?->warning('nowo_yopass: client API created share not included by the context policy (share {share}, context {context}).', [
+                'share'   => $share->getId(),
+                'context' => (string) $call->contextKey,
+            ]);
+        }
+        $row      = $this->rows->one($call, $share, $canManage, $now);
         $response = $this->json($row, Response::HTTP_CREATED);
         $response->headers->set('Location', $this->pathPrefix . '/shares/' . $row['id']);
         if ($replayed) {

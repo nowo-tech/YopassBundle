@@ -12,7 +12,9 @@ use Nowo\YopassBundle\Creator\CreatorId;
 use Nowo\YopassBundle\Entity\ClientIdempotencyRecord;
 use Nowo\YopassBundle\Service\ShareCommands;
 use Nowo\YopassBundle\Service\ShareRetentionPurger;
+use Nowo\YopassBundle\Tests\Support\SecretCapturingLogger;
 
+use function array_column;
 use function str_repeat;
 
 /**
@@ -51,6 +53,18 @@ final class OrmClientIdempotencyStoreTest extends ClientApiKernelTestCase
         self::assertSame(1, $store->removeOlderThan(new DateTimeImmutable('2026-06-01')));
         $store->release('tok-1', 'key-b');
         self::assertNull($store->find('tok-1', 'key-b'));
+        // ZMT-L3: completing or releasing with a share id touches only that pending claim.
+        $store->claim($this->record('tok-5', 'key-a', 'ann', 0, new DateTimeImmutable()));
+        $store->release('tok-5', 'key-a', 'other-share');
+        $store->complete('tok-5', 'key-a', 201, 'other-share');
+        self::assertSame(0, $store->find('tok-5', 'key-a')?->getStatus());
+        $store->complete('tok-5', 'key-a', 201, 'share-1');
+        $store->release('tok-5', 'key-a', 'share-1');
+        self::assertSame(201, $store->find('tok-5', 'key-a')?->getStatus(), 'A completed record is never released as a claim.');
+        $store->release('tok-5', 'key-a');
+        $store->claim($this->record('tok-5', 'key-a', 'ann', 0, new DateTimeImmutable()));
+        $store->release('tok-5', 'key-a', 'share-1');
+        self::assertNull($store->find('tok-5', 'key-a'));
     }
 
     public function testALookAlikeRowIsNeverReplayed(): void
@@ -77,6 +91,24 @@ final class OrmClientIdempotencyStoreTest extends ClientApiKernelTestCase
 
         $connection = $this->service('doctrine.dbal.default_connection', Connection::class);
         self::assertSame(['bob'], $connection->fetchFirstColumn('SELECT user_id FROM yopass_client_idempotency'));
+    }
+
+    /**
+     * ZMT-L1: a host that has not run the 2.5.0 migration still erases a person's shares; the missing idempotency
+     * table is only logged.
+     */
+    public function testErasureWorksBeforeTheMigrationCreatedTheTable(): void
+    {
+        $this->boot();
+        $this->create();
+        $connection = $this->service('doctrine.dbal.default_connection', Connection::class);
+        $connection->executeStatement('DROP TABLE yopass_client_idempotency');
+        $logger = $this->service('logger', SecretCapturingLogger::class);
+
+        self::assertSame(1, $this->service(ShareCommands::class, ShareCommands::class)->deleteAllOf(new CreatorId('ann')));
+        self::assertSame(0, (int) $connection->fetchOne('SELECT COUNT(*) FROM yopass_secure_shares'));
+        $tables = array_column(array_column($logger->records, 'context'), 'table');
+        self::assertContains('yopass_client_idempotency', $tables, 'The missing table is named in a warning.');
     }
 
     public function testThePurgeBlanksSharesThatCanNoLongerBeRead(): void
