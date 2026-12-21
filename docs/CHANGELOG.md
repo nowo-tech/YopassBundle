@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Table of contents
 
 - [[Unreleased]](#unreleased)
+- [[2.5.2] - 2026-12-21](#252---2026-12-21)
 - [[2.5.1] - 2026-12-18](#251---2026-12-18)
 - [[2.5.0] - 2026-12-18](#250---2026-12-18)
 - [[2.4.2] - 2026-12-18](#242---2026-12-18)
@@ -82,6 +83,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.5.2] - 2026-12-21
+
 ### Added
 
 - `LimitsExtendingShareRepositoryInterface`, an optional repository capability (`extendLimits()`): the max reads raise
@@ -105,6 +108,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Tests only: two client API tests compared the offered expiry options across a second boundary of the real clock and failed now
   and then; they now run on a mock clock.
+
+[2.5.2]: https://github.com/nowo-tech/YopassBundle/releases/tag/v2.5.2
 
 ## [2.5.1] - 2026-12-18
 
@@ -1661,7 +1666,7 @@ First stable release of **Yopass Bundle**.
 - Symfony ^7.4 || ^8.0
 - Doctrine ORM ^2.15 || ^3.0 (or MongoDB ODM / custom repository)
 
-[Unreleased]: https://github.com/nowo-tech/YopassBundle/compare/v2.5.1...HEAD
+[Unreleased]: https://github.com/nowo-tech/YopassBundle/compare/v2.5.2...HEAD
 [1.3.0]: https://github.com/nowo-tech/YopassBundle/compare/v1.2.8...v1.3.0
 [1.2.8]: https://github.com/nowo-tech/YopassBundle/compare/v1.2.7...v1.2.8
 [1.2.7]: https://github.com/nowo-tech/YopassBundle/compare/v1.2.6...v1.2.7
