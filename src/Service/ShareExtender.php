@@ -13,6 +13,7 @@ use Nowo\YopassBundle\Event\ShareExtendedEvent;
 use Nowo\YopassBundle\Event\YopassEvents;
 use Nowo\YopassBundle\Exception\ShareExtendException;
 use Nowo\YopassBundle\Repository\ExpirationExtendingShareRepositoryInterface;
+use Nowo\YopassBundle\Repository\LimitsExtendingShareRepositoryInterface;
 use Nowo\YopassBundle\Repository\MaxReadsRaisingShareRepositoryInterface;
 use Nowo\YopassBundle\Repository\ShareRepositoryInterface;
 use Nowo\YopassBundle\Share\ShareCommandsInterface;
@@ -62,7 +63,9 @@ final readonly class ShareExtender
      * that implements {@see ExpirationExtendingShareRepositoryInterface} the expiration only moves forward (two
      * concurrent extensions keep the later one; a share revoked meanwhile is refused with "revoked", one deleted
      * meanwhile with "not_found" and no event, 2.1.1). 2.5.0 (ZMT-M2): a share whose ciphertext was blanked (its last
-     * read, or the purge after expiry) is refused with "unreadable", also when the blanking happens meanwhile.
+     * read, or the purge after expiry) is refused with "unreadable", also when the blanking happens meanwhile. 2.5.2
+     * (ZMU-L2): with a repository that implements {@see LimitsExtendingShareRepositoryInterface} (MongoDB, no write
+     * unit) both limits are one conditional write, so a refused extension leaves no raise behind.
      *
      * @param string|null $extendedById 2.1.0: the acting user's id when no security user is known (id-based commands)
      * @param ShareClientOrigin|null $origin 2.5.0: the client API origin, handed to the event
@@ -106,7 +109,13 @@ final readonly class ShareExtender
             throw new ShareExtendException('nothing_to_extend');
         }
 
-        $write = function () use ($share, $raiser, $atomicRaise, $newExpiresAt): void {
+        $write = function () use ($share, $raiser, $atomicRaise, $newExpiresAt, $oldMaxReads): void {
+            if ($atomicRaise !== null && $newExpiresAt instanceof DateTimeImmutable && $this->shareRepository instanceof LimitsExtendingShareRepositoryInterface) {
+                $this->applyBoth($this->shareRepository, $share, $atomicRaise, $newExpiresAt, $oldMaxReads);
+
+                return;
+            }
+
             // JS-L1: the raise is one conditional UPDATE (reads_left + delta), so concurrent consumes are never given
             // back; it runs first, so a share revoked meanwhile is not extended at all.
             if ($raiser !== null && $atomicRaise !== null && !$raiser->raiseMaxReads($share, $atomicRaise)) {
@@ -134,6 +143,20 @@ final readonly class ShareExtender
     }
 
     /**
+     * 2.5.2 (ZMU-L2): both limits in one conditional write, then the usual save. When it matched nothing, the reason is
+     * the max reads if they changed meanwhile, else the expiration.
+     */
+    private function applyBoth(LimitsExtendingShareRepositoryInterface $repository, SecureShare $share, int $maxReads, DateTimeImmutable $expiresAt, int $oldMaxReads): void
+    {
+        if (!$repository->extendLimits($share, $maxReads, $expiresAt)) {
+            throw $this->refused($share, 'expiration_not_extended', $oldMaxReads);
+        }
+
+        $this->shareRepository->persist($share);
+        $this->shareRepository->flush();
+    }
+
+    /**
      * The new expiration: one conditional write with a repository that supports it (1.21.0), else on the entity.
      */
     private function applyExpiration(SecureShare $share, DateTimeImmutable $expiresAt): void
@@ -153,8 +176,10 @@ final readonly class ShareExtender
      * Why a conditional write matched nothing (2.1.1, audit YD1-L1): `not_found` when the share was deleted meanwhile
      * (so no view and no event for a gone share), `revoked` when it was revoked, else `$otherwise`. The share is read
      * again first, which also refreshes a managed instance.
+     *
+     * @param int|null $expectedMaxReads 2.5.2: the max reads the write required; other stored max reads are the reason
      */
-    private function refused(SecureShare $share, string $otherwise): ShareExtendException
+    private function refused(SecureShare $share, string $otherwise, ?int $expectedMaxReads = null): ShareExtendException
     {
         $stored = $this->shareRepository->find($share->getId());
         if (!$stored instanceof SecureShare) {
@@ -162,9 +187,10 @@ final readonly class ShareExtender
         }
 
         return new ShareExtendException(match (true) {
-            $stored->getRevokedAt() instanceof DateTimeImmutable => 'revoked',
-            $stored->isCiphertextBlanked()                       => 'unreadable',
-            default                                              => $otherwise,
+            $stored->getRevokedAt() instanceof DateTimeImmutable                       => 'revoked',
+            $stored->isCiphertextBlanked()                                             => 'unreadable',
+            $expectedMaxReads !== null && $stored->getMaxReads() !== $expectedMaxReads => 'max_reads_not_increased',
+            default                                                                    => $otherwise,
         });
     }
 

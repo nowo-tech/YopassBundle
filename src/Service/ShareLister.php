@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Nowo\YopassBundle\Service;
 
 use DateTimeImmutable;
+use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
-use Doctrine\Persistence\ObjectManager;
 use LogicException;
 use Nowo\YopassBundle\Creator\CreatorId;
 use Nowo\YopassBundle\Creator\CreatorReferenceResolverInterface;
@@ -49,8 +49,8 @@ final class ShareLister
      *
      * @param LoggerInterface|null $logger 2.5.1: one notice per worker when a repository without
      *                                     {@see StateFilteringShareRepositoryInterface} is scanned (never share content)
-     * @param ManagerRegistry|null $doctrine 2.5.1: detaches the scanned shares not returned when a host entity manager
-     *                                       holds them
+     * @param ManagerRegistry|null $doctrine 2.5.1: detaches the scanned shares not returned that the scan loaded into a
+     *                                       host entity manager (2.5.2: never one it already held)
      */
     public function __construct(
         private readonly ShareRepositoryInterface $shareRepository,
@@ -145,6 +145,9 @@ final class ShareLister
         }
 
         $this->noticeScan();
+        $manager = $this->doctrine?->getManagerForClass(SecureShare::class);
+        $manager = $manager instanceof EntityManagerInterface ? $manager : null;
+        $held    = $manager instanceof EntityManagerInterface ? $this->heldShares($manager) : [];
         $page    = [];
         $matches = 0;
         for ($scanned = 0; $scanned < self::STATE_SCAN_CAP; $scanned += self::STATE_SCAN_CHUNK) {
@@ -156,8 +159,9 @@ final class ShareLister
                     }
                     ++$matches;
                 }
-                if (!in_array($share, $page, true)) {
-                    $this->detach($share);
+                if ($manager instanceof EntityManagerInterface && !in_array($share, $page, true) && !in_array($share, $held, true) && $manager->contains($share)) {
+                    // 2.5.1 (ZMT-v-L3): the scan never keeps every loaded ciphertext in the identity map.
+                    $manager->detach($share);
                 }
             }
             if (count($chunk) < self::STATE_SCAN_CHUNK) {
@@ -185,15 +189,23 @@ final class ShareLister
     }
 
     /**
-     * 2.5.1 (ZMT-v-L3): a scanned share that is not returned leaves the host entity manager's identity map, so the
-     * scan never keeps every loaded ciphertext in memory.
+     * 2.5.2 (ZMU-L1): the shares the host entity manager holds before the scan. The application loaded them (a query
+     * returns the same instances), perhaps with changes it has not flushed yet, so the scan never detaches them.
+     *
+     * @return list<SecureShare>
      */
-    private function detach(SecureShare $share): void
+    private function heldShares(EntityManagerInterface $manager): array
     {
-        $manager = $this->doctrine?->getManagerForClass($share::class);
-        if ($manager instanceof ObjectManager && $manager->contains($share)) {
-            $manager->detach($share);
+        $held = [];
+        foreach ($manager->getUnitOfWork()->getIdentityMap() as $entities) {
+            foreach ($entities as $entity) {
+                if ($entity instanceof SecureShare) {
+                    $held[] = $entity;
+                }
+            }
         }
+
+        return $held;
     }
 
     /**

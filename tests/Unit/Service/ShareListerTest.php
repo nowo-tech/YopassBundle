@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace Nowo\YopassBundle\Tests\Unit\Service;
 
 use DateTimeImmutable;
+use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\UnitOfWork;
 use Doctrine\Persistence\ManagerRegistry;
-use Doctrine\Persistence\ObjectManager;
 use InvalidArgumentException;
 use LogicException;
 use Nowo\YopassBundle\Entity\SecureShare;
@@ -299,7 +300,7 @@ final class ShareListerTest extends TestCase
 
     /**
      * 2.5.1 (ZMT-v-L3): the scan notice is logged once per worker, and every scanned share that is not returned leaves
-     * the host entity manager.
+     * the host entity manager. 2.5.2 (ZMU-L1): except the ones that manager held before the scan.
      */
     public function testTheScanDetachesWhatItDoesNotReturnAndNoticesOnce(): void
     {
@@ -313,7 +314,10 @@ final class ShareListerTest extends TestCase
         $repository->method('findByCreatorPaginated')->willReturnCallback(static fn (object $creator, int $limit, int $offset): array => array_slice($shares, $offset, $limit));
 
         $detached = [];
-        $manager  = $this->createMock(ObjectManager::class);
+        $unit     = $this->createMock(UnitOfWork::class);
+        $unit->method('getIdentityMap')->willReturn([stdClass::class => [new stdClass()], SecureShare::class => [$shares[1], $shares[58]]]);
+        $manager = $this->createMock(EntityManagerInterface::class);
+        $manager->method('getUnitOfWork')->willReturn($unit);
         $manager->method('contains')->willReturnCallback(static fn (object $share): bool => $share !== $shares[59]);
         $manager->method('detach')->willReturnCallback(static function (object $share) use (&$detached): void {
             $detached[] = $share;
@@ -328,7 +332,9 @@ final class ShareListerTest extends TestCase
 
         self::assertSame(30, $result['total']);
         self::assertCount(5, $result['shares']);
-        self::assertCount(2 * (60 - 5 - 1), $detached, 'Every scanned share but the page (and one the manager does not hold).');
+        self::assertCount(2 * (60 - 5 - 1 - 2), $detached, 'Every scanned share but the page, one the manager does not hold and two it held before.');
+        self::assertNotContains($shares[1], $detached);
+        self::assertNotContains($shares[58], $detached);
         foreach ($result['shares'] as $share) {
             self::assertNotContains($share, $detached);
         }

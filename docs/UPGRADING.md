@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 2.5.2](#to-252)
 - [To 2.5.1](#to-251)
 - [To 2.5.0](#to-250)
 - [To 2.4.2](#to-242)
@@ -138,6 +139,18 @@
   - [Public links](#public-links)
 
 ## Unreleased
+
+## To 2.5.2
+
+From **2.5.1**:
+
+```bash
+composer update nowo-tech/yopass-bundle
+```
+
+No configuration, schema or API change. Optional: a custom repository on a storage without transactions can implement
+`LimitsExtendingShareRepositoryInterface`, so a raise of the max reads and a new expiration are stored together or not
+at all (see [CONCURRENCY.md](CONCURRENCY.md)).
 
 ## To 2.5.1
 

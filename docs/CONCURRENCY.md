@@ -159,7 +159,9 @@ nowo_yopass:
   `expiresAt`). A last read that blanks the share between the extender's load and its write makes the write match
   nothing, so the share is refused as `share_unreadable` instead of coming back active without a ciphertext; two
   concurrent raises from the same state apply once, and an expiration is never moved back. Before 2.5.1 those writes
-  were unguarded (last write wins). The remaining residuals are the revoke and delete writes, and there is no access
+  were unguarded (last write wins). Since 2.5.2 (ZMU-L2) a request for both limits is one conditional `updateOne`
+  (`LimitsExtendingShareRepositoryInterface`), so a refused extension never leaves the raise stored without its event.
+  The remaining residuals are the revoke and delete writes, and there is no access
   log or write unit:
 
   - Revoke and delete (2.1.1 documents it): the MongoDB repository revokes the loaded share and saves it, and deletes
@@ -180,7 +182,9 @@ nowo_yopass:
   (`access_log.repository`) after a committed read is logged as a warning and the ciphertext is still returned (2.4.2;
   before, the answer was an error and the read was spent). A custom repository that implements `RevokingShareRepositoryInterface` (2.1.1), `ShareSummaryRepositoryInterface::removeByIds()`,
   `MaxReadsRaisingShareRepositoryInterface` and `ExpirationExtendingShareRepositoryInterface` gets the ORM guarantees
-  above; otherwise the MongoDB residuals apply.
+  above; otherwise the MongoDB residuals apply. Without a write unit (a non-relational platform), implement
+  `LimitsExtendingShareRepositoryInterface` (2.5.2) too: with only the two separate capabilities, a raise can be stored
+  while the expiration of the same request is refused, with no `share_extended` event.
   A custom `consumeReadIfAvailable()` should consume with one conditional update (a DQL or DBAL `UPDATE ... WHERE
   reads_left > 0`, checked by its affected-row count) and must not `flush()` unrelated work: a flush inside the unit
   commits or rolls back whatever else the manager holds. After a rolled-back unit, the host's application entity

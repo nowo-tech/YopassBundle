@@ -28,7 +28,7 @@ use function preg_match;
 /**
  * Doctrine MongoDB ODM implementation for MongoDB deployments.
  */
-final readonly class DoctrineMongoShareRepository implements ShareRepositoryInterface, CreatorIdShareRepositoryInterface, CiphertextBlankingShareRepositoryInterface, StateFilteringShareRepositoryInterface, MaxReadsRaisingShareRepositoryInterface, ExpirationExtendingShareRepositoryInterface
+final readonly class DoctrineMongoShareRepository implements ShareRepositoryInterface, CreatorIdShareRepositoryInterface, CiphertextBlankingShareRepositoryInterface, StateFilteringShareRepositoryInterface, LimitsExtendingShareRepositoryInterface
 {
     use ResolvesDocumentManagerTrait;
 
@@ -148,6 +148,28 @@ final readonly class DoctrineMongoShareRepository implements ShareRepositoryInte
     {
         return $this->applied(
             $this->writable($share)->field('expiresAt')->lt($expiresAt)->field('expiresAt')->set($expiresAt),
+            $share,
+        );
+    }
+
+    /**
+     * 2.5.2 (ZMU-L2): both limits in one conditional update, with the conditions of {@see raiseMaxReads()} and
+     * {@see extendExpiration()} together, so a raise is never stored when the extension is refused.
+     */
+    public function extendLimits(SecureShare $share, int $maxReads, DateTimeImmutable $expiresAt): bool
+    {
+        $oldMaxReads = $share->getMaxReads();
+        if ($maxReads <= $oldMaxReads) {
+            return false;
+        }
+
+        return $this->applied(
+            $this->writable($share)
+                ->field('maxReads')->equals($oldMaxReads)
+                ->field('expiresAt')->lt($expiresAt)
+                ->field('readsLeft')->inc($maxReads - $oldMaxReads)
+                ->field('maxReads')->set($maxReads)
+                ->field('expiresAt')->set($expiresAt),
             $share,
         );
     }

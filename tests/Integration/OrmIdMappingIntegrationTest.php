@@ -12,6 +12,7 @@ use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\Events;
 use Doctrine\ORM\ORMSetup;
 use Doctrine\ORM\Tools\SchemaTool;
+use Doctrine\Persistence\ManagerRegistry;
 use Nowo\YopassBundle\Creator\CreatorClassPolicy;
 use Nowo\YopassBundle\Creator\CreatorId;
 use Nowo\YopassBundle\Creator\CreatorMapping;
@@ -21,6 +22,7 @@ use Nowo\YopassBundle\Dto\ShareCreateData;
 use Nowo\YopassBundle\Entity\SecureShare;
 use Nowo\YopassBundle\Event\ShareAccessAction;
 use Nowo\YopassBundle\Event\ShareCreatedEvent;
+use Nowo\YopassBundle\Event\ShareListQueryEvent;
 use Nowo\YopassBundle\Event\YopassEvents;
 use Nowo\YopassBundle\Repository\DoctrineOrmShareRepository;
 use Nowo\YopassBundle\Service\ShareAccessGuard;
@@ -29,11 +31,13 @@ use Nowo\YopassBundle\Service\ShareLister;
 use Nowo\YopassBundle\Tests\Support\Ddd\SecurityUserDto;
 use Nowo\YopassBundle\Tests\Support\DefaultShareOptions;
 use Nowo\YopassBundle\Tests\Support\Orm\GuardAdmin;
+use Nowo\YopassBundle\Tests\Support\RacingShareRepository;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 use function array_map;
+use function array_values;
 use function dirname;
 use function extension_loaded;
 use function method_exists;
@@ -132,6 +136,35 @@ final class OrmIdMappingIntegrationTest extends TestCase
         self::assertSame(2, $this->repository->removeAllByCreatorId(self::ALICE));
         self::assertSame(0, $this->repository->countByCreatorId(self::ALICE));
         self::assertSame(1, $this->repository->countByCreatorId('someone-else'));
+    }
+
+    /**
+     * 2.5.2 (ZMU-L1): the state scan of a repository that cannot filter by state leaves a share the application had
+     * already loaded in its manager, so a change not flushed yet is still written; the shares only the scan loaded
+     * leave the manager.
+     */
+    public function testTheStateScanKeepsThePendingChangesOfAShareTheHostLoaded(): void
+    {
+        $alice   = new SecurityUserDto(self::ALICE);
+        $creator = new ShareCreator($this->repository, DefaultShareOptions::get()['expiration_options'], null, null, $this->creators);
+        $id      = $creator->create($alice, $this->data())->getId();
+        $creator->create($alice, $this->data());
+        $creator->create($alice, $this->data());
+        $this->em->clear();
+
+        $loaded = $this->em->find(SecureShare::class, $id);
+        self::assertInstanceOf(SecureShare::class, $loaded);
+        $loaded->setExpiresAt(new DateTimeImmutable('2099-01-01 00:00:00'));
+
+        $registry = $this->createStub(ManagerRegistry::class);
+        $registry->method('getManagerForClass')->willReturn($this->em);
+        $lister = new ShareLister(new RacingShareRepository($this->repository), new EventDispatcher(), SecurityUserDto::class, $this->creators, null, $registry);
+        self::assertSame(0, $lister->list($alice, 10, 1, [], null, ShareListQueryEvent::STATE_INACTIVE)['total']);
+
+        self::assertSame([$loaded], array_values($this->em->getUnitOfWork()->getIdentityMap()[SecureShare::class] ?? []));
+        $this->em->flush();
+        $this->em->clear();
+        self::assertSame('2099-01-01', $this->em->find(SecureShare::class, $id)?->getExpiresAt()->format('Y-m-d'));
     }
 
     public function testAnotherIdentityDomainFailsClosed(): void

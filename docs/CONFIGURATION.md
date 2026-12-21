@@ -449,9 +449,9 @@ drops any row in the other state, so an override that ignores the state shows sh
 bundle's ORM and MongoDB repositories filter by state in the query (`StateFilteringShareRepositoryInterface`); a
 custom repository without that interface is scanned in pages of 50, at most `ShareLister::STATE_SCAN_CAP` (200 since
 2.5.1; 1000 in 2.5.0) shares, newest first, and the filtered answer then covers those shares only: implement the
-interface to page in the query with an exact total. Since 2.5.1 every scanned share that is not returned is detached
-from the Doctrine manager that holds it (when one does), so the scan never keeps every loaded ciphertext in the host's
-identity map, and the first scan of a worker logs a `notice` naming the repository class and recommending the
+interface to page in the query with an exact total. Since 2.5.1 a scanned share that is not returned is detached from
+the ORM entity manager that maps shares (when one does), so the scan never keeps every loaded ciphertext in the host's
+identity map; since 2.5.2 a share that manager already held before the scan stays, with its pending changes. Also, the first scan of a worker logs a `notice` naming the repository class and recommending the
 interface.
 
 `ShareDeleteAllEvent::getSubject()` (default: the viewer) is what `ShareRepositoryInterface::removeAllByCreator()`
