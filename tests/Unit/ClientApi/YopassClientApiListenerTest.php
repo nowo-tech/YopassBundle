@@ -47,4 +47,24 @@ final class YopassClientApiListenerTest extends TestCase
         $listener->onResponse($sub);
         self::assertNull($sub->getResponse()->headers->get('X-Request-Id'));
     }
+
+    public function testARequestIsTheApisByItsRouteElseByThePathDecodedOnce(): void
+    {
+        $listener = new YopassClientApiListener(new YopassClientRequestId(), '/api/yopass/v1');
+
+        $routed = Request::create('/mounted/elsewhere/options');
+        self::assertFalse($listener->isApi($routed));
+        $routed->attributes->set('_route', 'nowo_yopass_api_v1_options');
+        self::assertTrue($listener->isApi($routed));
+
+        self::assertTrue($listener->isApi(Request::create('/api/y%6fpass/v1')));
+        self::assertTrue($listener->isApi(Request::create('/api/y%6fpass/v1/options')));
+        self::assertFalse($listener->isApi(Request::create('/api/y%256fpass/v1/options')));
+        self::assertFalse($listener->isApi(Request::create('/api/yopass/v10')));
+
+        // A host's own route under the prefix keeps the API's headers.
+        $host = Request::create('/api/yopass/v1/host');
+        $host->attributes->set('_route', 'app_host');
+        self::assertTrue($listener->isApi($host));
+    }
 }

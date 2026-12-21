@@ -83,6 +83,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Client API: a request path with percent-encoded characters is recognised like the plain one.** The listener compared
+  the path as sent, while Symfony's router matches it decoded once. For such a path a refusal was answered with the
+  host's error page (`500`, with an error log line) instead of the API's own status and JSON body, and every answer
+  lacked the API's headers (`Cache-Control: no-store, private`, `Pragma`, `X-Content-Type-Options: nosniff`,
+  `Referrer-Policy`, `X-Request-Id`). The listener now goes by the matched route and, without one, by the path decoded
+  once. The token, scope, context and budget checks were applied in both cases.
+
 ## [2.5.2] - 2026-12-21
 
 ### Added
