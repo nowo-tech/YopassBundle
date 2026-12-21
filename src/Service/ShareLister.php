@@ -250,14 +250,15 @@ final class ShareLister
     }
 
     /**
-     * Whether a managed share has nothing to write, compared as Doctrine does at a flush. A share not stored yet or
-     * not loaded yet (a reference) has no original data and counts as changed: it is left alone.
+     * Whether a managed share has nothing to write, compared as Doctrine does at a flush. Also false, so the share
+     * is left alone, for one not stored yet (within a flush it already has original data), one not loaded yet (a
+     * reference, no original data) and one marked read-only (letting it go would lose the mark).
      */
     private function isUnchanged(EntityManagerInterface $manager, SecureShare $share): bool
     {
         $unit     = $manager->getUnitOfWork();
         $original = $unit->getOriginalEntityData($share);
-        if ($original === [] || !$manager->contains($share) || $unit->isScheduledForUpdate($share)) {
+        if ($original === [] || !$manager->contains($share) || $unit->isScheduledForInsert($share) || $unit->isScheduledForUpdate($share) || $unit->isReadOnly($share)) {
             return false;
         }
         $metadata = $manager->getClassMetadata($share::class);

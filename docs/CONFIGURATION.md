@@ -453,8 +453,9 @@ interface to page in the query with an exact total. Since 2.5.1 a scanned share 
 the ORM entity manager that maps shares (when one does), so one scan leaves at most the returned page of ciphertexts in
 the host's identity map. Since 2.5.2 a share with pending changes, or one the application still references, stays in
 that manager; any other share an earlier request left there is let go before the scan, so without a kernel reset the
-list shows current states and the identity map does not grow from page to page. Also, the first scan of a worker logs a `notice` naming the repository class and recommending the
-interface.
+list shows current states and the identity map does not grow from page to page. A share the application keeps only
+through a `WeakMap` or `WeakReference` is not kept by a list. Also, the first scan of a worker logs a `notice` naming
+the repository class and recommending the interface.
 
 `ShareDeleteAllEvent::getSubject()` (default: the viewer) is what `ShareRepositoryInterface::removeAllByCreator()`
 receives. Only the viewer or another instance of `nowo_yopass.user_class` is accepted as subject (same rule for

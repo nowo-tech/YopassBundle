@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\YopassBundle\Tests\Integration;
 
+use Closure;
 use DateTimeImmutable;
 use Doctrine\Common\EventManager;
 use Doctrine\DBAL\Connection;
@@ -298,6 +299,70 @@ final class OrmIdMappingIntegrationTest extends TestCase
     }
 
     /**
+     * 2.5.2 (ZNX-v-L1): a new share whose change set is already computed is still inserted after a state list.
+     */
+    public function testAStateListKeepsAPendingInsertWithAComputedChangeSet(): void
+    {
+        $alice = new SecurityUserDto(self::ALICE);
+        $id    = $this->persistNewShare($alice);
+        $this->em->getUnitOfWork()->computeChangeSets();
+
+        $this->scanningLister($this->em)->list($alice, 10, 1, [], null, ShareListQueryEvent::STATE_ACTIVE);
+        $this->em->flush();
+        $this->em->clear();
+
+        self::assertInstanceOf(SecureShare::class, $this->em->find(SecureShare::class, $id));
+    }
+
+    /**
+     * 2.5.2 (ZNX-v-L1): the same for a state list called from an onFlush listener.
+     */
+    public function testAStateListInAnOnFlushListenerKeepsTheInsert(): void
+    {
+        $alice    = new SecurityUserDto(self::ALICE);
+        $lister   = $this->scanningLister($this->em);
+        $listener = new class(static fn (): array => $lister->list($alice, 10, 1, [], null, ShareListQueryEvent::STATE_ACTIVE)) {
+            public int $calls = 0;
+
+            public function __construct(private readonly Closure $list)
+            {
+            }
+
+            public function onFlush(): void
+            {
+                ++$this->calls;
+                ($this->list)();
+            }
+        };
+        $this->em->getEventManager()->addEventListener(Events::onFlush, $listener);
+        $id = $this->persistNewShare($alice);
+        $this->em->flush();
+        $this->em->clear();
+
+        self::assertSame(1, $listener->calls);
+        self::assertInstanceOf(SecureShare::class, $this->em->find(SecureShare::class, $id));
+    }
+
+    /**
+     * 2.5.2 (ZNX-v-L1): a share the application marked read-only keeps the mark, so a later change is not written.
+     */
+    public function testAStateListKeepsAReadOnlyMark(): void
+    {
+        $alice = new SecurityUserDto(self::ALICE);
+        [$id]  = $this->createShares($alice, 1);
+        $share = $this->em->find(SecureShare::class, $id);
+        self::assertInstanceOf(SecureShare::class, $share);
+        $this->em->getUnitOfWork()->markReadOnly($share);
+
+        $this->scanningLister($this->em)->list($alice, 10, 1, [], null, ShareListQueryEvent::STATE_ACTIVE);
+        $share->setExpiresAt(new DateTimeImmutable('2099-01-01 00:00:00'));
+        $this->em->flush();
+        $this->em->clear();
+
+        self::assertNotSame('2099', $this->em->find(SecureShare::class, $id)?->getExpiresAt()->format('Y'));
+    }
+
+    /**
      * 2.5.2 (ZNX-L1): the lister follows the registry: a second manager and a closed one replaced by a new one work.
      */
     public function testStateListsFollowTheRegistrysCurrentManager(): void
@@ -347,6 +412,19 @@ final class OrmIdMappingIntegrationTest extends TestCase
         $this->em->clear();
 
         return $ids;
+    }
+
+    /**
+     * Persists a share without flushing and keeps no reference to it.
+     */
+    private function persistNewShare(SecurityUserDto $user): string
+    {
+        $id    = '00000000-0000-4000-8000-0000000000e1';
+        $share = new SecureShare($id, new CreatorId((string) $user->getId()));
+        $share->setCiphertext('cipher')->setExpiresAt(new DateTimeImmutable('+1 hour'))->setMaxReads(3);
+        $this->em->persist($share);
+
+        return $id;
     }
 
     private function useConnection(Connection $connection): void
