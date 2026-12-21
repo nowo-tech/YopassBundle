@@ -6,6 +6,7 @@ namespace Nowo\YopassBundle\Tests\Integration;
 
 use DateTimeImmutable;
 use Doctrine\Common\EventManager;
+use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\Configuration;
 use Doctrine\ORM\EntityManager;
@@ -43,6 +44,8 @@ use function extension_loaded;
 use function method_exists;
 use function str_replace;
 use function sys_get_temp_dir;
+use function tempnam;
+use function unlink;
 
 use const PHP_VERSION_ID;
 
@@ -216,6 +219,141 @@ final class OrmIdMappingIntegrationTest extends TestCase
         self::assertSame([], $this->repository->findByCreatorPaginated(new SecurityUserDto('Abc'), 2, 0), 'nobody is Abc');
         self::assertCount(2, $this->repository->findByCreatorPaginated(new SecurityUserDto('AbC'), 5, 0));
         self::assertSame(3, $this->repository->countByCreatorId('abc'));
+    }
+
+    /**
+     * 2.5.2 (ZNX-L1): one manager kept across requests (no kernel reset): the pages of earlier lists leave it.
+     */
+    public function testConsecutiveStateListsKeepTheIdentityMapBounded(): void
+    {
+        $alice  = new SecurityUserDto(self::ALICE);
+        $lister = $this->scanningLister($this->em);
+        $this->createShares($alice, 60);
+
+        for ($page = 1; $page <= 6; ++$page) {
+            self::assertCount(10, $lister->list($alice, 10, $page, [], null, ShareListQueryEvent::STATE_ACTIVE)['shares']);
+            self::assertCount(10, $this->em->getUnitOfWork()->getIdentityMap()[SecureShare::class] ?? []);
+        }
+    }
+
+    /**
+     * 2.5.2 (ZNX-L1): a revoke made through another connection shows on the next list of the same manager, also for a
+     * page the caller still references and for shares another query left in the manager.
+     */
+    public function testARevokeOfAnotherConnectionShowsOnTheNextStateList(): void
+    {
+        $file  = tempnam(sys_get_temp_dir(), 'yopass-scan');
+        $other = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'path' => $file]);
+        try {
+            $this->useConnection(DriverManager::getConnection(['driver' => 'pdo_sqlite', 'path' => $file], $this->em->getConfiguration()));
+            $alice  = new SecurityUserDto(self::ALICE);
+            $lister = $this->scanningLister($this->em);
+            $this->createShares($alice, 6);
+
+            $kept = $lister->list($alice, 3, 1, [], null, ShareListQueryEvent::STATE_ACTIVE);
+            $this->repository->findByCreator($alice);
+            self::assertSame(6, $kept['total']);
+
+            self::assertSame(6, $other->executeStatement('UPDATE yopass_secure_shares SET revoked_at = ?, reads_left = 0', ['2026-12-21 10:00:00']));
+
+            self::assertSame(0, $lister->list($alice, 3, 1, [], null, ShareListQueryEvent::STATE_ACTIVE)['total']);
+            self::assertSame(6, $lister->list($alice, 3, 1, [], null, ShareListQueryEvent::STATE_INACTIVE)['total']);
+            self::assertInstanceOf(DateTimeImmutable::class, $kept['shares'][0]->getRevokedAt());
+            self::assertTrue($this->em->contains($kept['shares'][0]), 'A share the caller references stays managed.');
+        } finally {
+            $other->close();
+            $this->em->getConnection()->close();
+            unlink($file);
+        }
+    }
+
+    /**
+     * 2.5.2 (ZNX-L1): a share an earlier list returned and the application then changes, or takes to change it after the
+     * next list, is still written; a removal and an unloaded reference are left alone too.
+     */
+    public function testAHostChangeOnAPreviouslyReturnedShareSurvivesTheNextStateList(): void
+    {
+        $alice                              = new SecurityUserDto(self::ALICE);
+        $lister                             = $this->scanningLister($this->em);
+        [$changed, $later, $removed, $lazy] = $this->createShares($alice, 5);
+        self::assertCount(4, $lister->list($alice, 4, 1, [], null, ShareListQueryEvent::STATE_ACTIVE)['shares']);
+
+        // No variable keeps the changed share or the removed one: only the manager knows them.
+        $this->em->find(SecureShare::class, $changed)?->setExpiresAt(new DateTimeImmutable('2099-01-01 00:00:00'));
+        $gone = $this->em->find(SecureShare::class, $removed);
+        self::assertInstanceOf(SecureShare::class, $gone);
+        $this->em->remove($gone);
+        unset($gone);
+        $taken     = $this->em->find(SecureShare::class, $later);
+        $reference = $this->em->getReference(SecureShare::class, $lazy);
+
+        self::assertSame(0, $lister->list($alice, 4, 1, [], null, ShareListQueryEvent::STATE_INACTIVE)['total']);
+        $taken?->setExpiresAt(new DateTimeImmutable('2098-01-01 00:00:00'));
+        $reference?->setExpiresAt(new DateTimeImmutable('2097-01-01 00:00:00'));
+        $this->em->flush();
+        $this->em->clear();
+
+        $year = fn (string $id): ?string => $this->em->find(SecureShare::class, $id)?->getExpiresAt()->format('Y');
+        self::assertSame(['2099', '2098', null, '2097'], [$year($changed), $year($later), $year($removed), $year($lazy)]);
+    }
+
+    /**
+     * 2.5.2 (ZNX-L1): the lister follows the registry: a second manager and a closed one replaced by a new one work.
+     */
+    public function testStateListsFollowTheRegistrysCurrentManager(): void
+    {
+        $alice = new SecurityUserDto(self::ALICE);
+        $this->createShares($alice, 5);
+        $first    = $this->em;
+        $second   = new EntityManager($first->getConnection(), $first->getConfiguration(), $first->getEventManager());
+        $current  = $first;
+        $registry = $this->createStub(ManagerRegistry::class);
+        $registry->method('getManagerForClass')->willReturnCallback(static function () use (&$current): EntityManager {
+            return $current;
+        });
+        $scan = function (EntityManager $manager) use ($alice, $registry): array {
+            $repository = new DoctrineOrmShareRepository($manager, null, null, null, $this->creators);
+
+            return (new ShareLister(new RacingShareRepository($repository), new EventDispatcher(), SecurityUserDto::class, $this->creators, null, $registry))->list($alice, 2, 1, [], null, ShareListQueryEvent::STATE_ACTIVE)['shares'];
+        };
+
+        $kept = $scan($first);
+        $first->close();
+        self::assertCount(2, $scan($first), 'A closed manager still reads.');
+        $current = $second;
+        self::assertNotSame($kept[0], $scan($second)[0]);
+        self::assertCount(2, $scan($second));
+        self::assertCount(2, $second->getUnitOfWork()->getIdentityMap()[SecureShare::class] ?? []);
+    }
+
+    private function scanningLister(EntityManager $manager): ShareLister
+    {
+        $registry = $this->createStub(ManagerRegistry::class);
+        $registry->method('getManagerForClass')->willReturn($manager);
+
+        return new ShareLister(new RacingShareRepository($this->repository), new EventDispatcher(), SecurityUserDto::class, $this->creators, null, $registry);
+    }
+
+    /**
+     * @return list<string> the ids of the shares created
+     */
+    private function createShares(SecurityUserDto $user, int $count): array
+    {
+        $creator = new ShareCreator($this->repository, DefaultShareOptions::get()['expiration_options'], null, null, $this->creators);
+        $ids     = [];
+        for ($i = 0; $i < $count; ++$i) {
+            $ids[] = $creator->create($user, $this->data())->getId();
+        }
+        $this->em->clear();
+
+        return $ids;
+    }
+
+    private function useConnection(Connection $connection): void
+    {
+        $this->em = new EntityManager($connection, $this->em->getConfiguration(), $this->em->getEventManager());
+        (new SchemaTool($this->em))->createSchema($this->em->getMetadataFactory()->getAllMetadata());
+        $this->repository = new DoctrineOrmShareRepository($this->em, null, null, null, $this->creators);
     }
 
     private function data(): ShareCreateData

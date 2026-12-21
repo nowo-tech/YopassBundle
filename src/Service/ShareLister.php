@@ -21,7 +21,9 @@ use Nowo\YopassBundle\Support\CreatorSubjectGuard;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Security\Core\User\UserInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use WeakReference;
 
+use function array_key_exists;
 use function count;
 use function in_array;
 
@@ -145,14 +147,18 @@ final class ShareLister
         }
 
         $this->noticeScan();
-        $manager = $this->doctrine?->getManagerForClass(SecureShare::class);
-        $manager = $manager instanceof EntityManagerInterface ? $manager : null;
-        $held    = $manager instanceof EntityManagerInterface ? $this->heldShares($manager) : [];
-        $page    = [];
-        $matches = 0;
+        $manager            = $this->doctrine?->getManagerForClass(SecureShare::class);
+        $manager            = $manager instanceof EntityManagerInterface ? $manager : null;
+        [$held, $unchanged] = $manager instanceof EntityManagerInterface ? $this->releaseUnusedShares($manager) : [[], []];
+        $page               = [];
+        $matches            = 0;
         for ($scanned = 0; $scanned < self::STATE_SCAN_CAP; $scanned += self::STATE_SCAN_CHUNK) {
             $chunk = $this->shareRepository->findByCreatorPaginated($creator, self::STATE_SCAN_CHUNK, $scanned);
             foreach ($chunk as $share) {
+                if ($manager instanceof EntityManagerInterface && $manager->isOpen() && in_array($share, $unchanged, true)) {
+                    // The query does not update an instance the manager already holds.
+                    $manager->refresh($share);
+                }
                 if ((ShareView::fromShare($share, $now)->state === ShareView::STATE_ACTIVE) === $active) {
                     if ($matches >= $event->getOffset() && ($pageSize === 0 || count($page) < $pageSize)) {
                         $page[] = $share;
@@ -189,23 +195,79 @@ final class ShareLister
     }
 
     /**
-     * 2.5.2 (ZMU-L1): the shares the host entity manager holds before the scan. The application loaded them (a query
-     * returns the same instances), perhaps with changes it has not flushed yet, so the scan never detaches them.
+     * 2.5.2 (ZMU-L1, ZNX-L1): what the host entity manager still holds once the shares nobody uses any more left it. A
+     * share is let go only when it has no pending change and nothing but the manager references it, so one an earlier
+     * request left behind is loaded again with its current state, and a change the application made (or still can make)
+     * is never dropped. Decided from the manager alone: no state is kept between requests.
      *
-     * @return list<SecureShare>
+     * @return array{list<SecureShare>, list<SecureShare>} every share still held, and those of them without a change
      */
-    private function heldShares(EntityManagerInterface $manager): array
+    private function releaseUnusedShares(EntityManagerInterface $manager): array
     {
-        $held = [];
+        $unit      = $manager->getUnitOfWork();
+        $held      = [];
+        $unchanged = [];
+        foreach ($this->managedShares($manager) as $reference) {
+            $share = $reference->get();
+            if ($share instanceof SecureShare && $this->isUnchanged($manager, $share)) {
+                $id       = $unit->getEntityIdentifier($share);
+                $original = $unit->getOriginalEntityData($share);
+                $manager->detach($share);
+                // Our own variable must not count as a reference.
+                unset($share);
+                $share = $reference->get();
+                if ($share instanceof SecureShare) {
+                    // Still there without the manager: the application holds it, so it is managed again as it was.
+                    $unit->registerManaged($share, $id, $original);
+                    $unchanged[] = $share;
+                }
+            }
+            if ($share instanceof SecureShare) {
+                $held[] = $share;
+            }
+        }
+
+        return [$held, $unchanged];
+    }
+
+    /**
+     * Weak references only: a copy of the identity map would itself keep every share alive.
+     *
+     * @return list<WeakReference<SecureShare>>
+     */
+    private function managedShares(EntityManagerInterface $manager): array
+    {
+        $references = [];
         foreach ($manager->getUnitOfWork()->getIdentityMap() as $entities) {
             foreach ($entities as $entity) {
                 if ($entity instanceof SecureShare) {
-                    $held[] = $entity;
+                    $references[] = WeakReference::create($entity);
                 }
             }
         }
 
-        return $held;
+        return $references;
+    }
+
+    /**
+     * Whether a managed share has nothing to write, compared as Doctrine does at a flush. A share not stored yet or
+     * not loaded yet (a reference) has no original data and counts as changed: it is left alone.
+     */
+    private function isUnchanged(EntityManagerInterface $manager, SecureShare $share): bool
+    {
+        $unit     = $manager->getUnitOfWork();
+        $original = $unit->getOriginalEntityData($share);
+        if ($original === [] || !$manager->contains($share) || $unit->isScheduledForUpdate($share)) {
+            return false;
+        }
+        $metadata = $manager->getClassMetadata($share::class);
+        foreach ([...$metadata->getFieldNames(), ...$metadata->getAssociationNames()] as $name) {
+            if (array_key_exists($name, $original) && $metadata->getFieldValue($share, $name) !== $original[$name]) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

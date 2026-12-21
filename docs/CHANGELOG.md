@@ -93,11 +93,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The state scan of a custom repository never drops the application's pending changes** (ZMU-L1). `ShareLister`
   detached every scanned share it did not return, also one the application had loaded into the same entity manager
   earlier and changed without flushing yet, so that change was lost. Only shares the scan itself loaded are detached
-  now. A Doctrine manager other than an ORM entity manager is left untouched.
+  now, and shares an earlier request left in the manager when they have no pending change and the application no longer
+  references them: without a kernel reset the list keeps showing current states and the identity map stays bounded. A
+  Doctrine manager other than an ORM entity manager is left untouched.
 - **MongoDB: a refused extension leaves no raise behind** (ZMU-L2). When max reads and expiration were extended
   together and another worker changed the share in between, the raise could be stored while the extension answered
   `409` and `share_extended` was not dispatched. Both limits are now one conditional `updateOne`: both are stored, or
-  neither.
+  neither. A share deleted right after that write answers `404` instead of an error.
 
 ### Changed
 

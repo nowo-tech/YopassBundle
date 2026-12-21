@@ -148,7 +148,7 @@ From **2.5.1**:
 composer update nowo-tech/yopass-bundle
 ```
 
-No configuration, schema or API change. Optional: a custom repository on a storage without transactions can implement
+No configuration or schema change and no breaking API change. Optional: a custom repository on a storage without transactions can implement
 `LimitsExtendingShareRepositoryInterface`, so a raise of the max reads and a new expiration are stored together or not
 at all (see [CONCURRENCY.md](CONCURRENCY.md)).
 

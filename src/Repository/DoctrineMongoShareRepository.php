@@ -490,7 +490,7 @@ final readonly class DoctrineMongoShareRepository implements ShareRepositoryInte
 
     /**
      * 2.5.1: runs a conditional update; when it matched, the managed document is reloaded and the share takes the
-     * stored state (so the extender's save writes nothing stale).
+     * stored state (so the extender's save writes nothing stale). False when it matched nothing or the share is gone.
      */
     private function applied(Builder $builder, SecureShare $share): bool
     {
@@ -499,11 +499,12 @@ final readonly class DoctrineMongoShareRepository implements ShareRepositoryInte
             return false;
         }
 
-        $document = $this->dm()->find(SecureShareDocument::class, $share->getId());
-        if ($document instanceof SecureShareDocument) {
-            $this->dm()->refresh($document);
-            $share->refreshFrom($document->toShare());
+        // 2.5.2 (ZNX-I1): deleted by another worker right after the update: nothing to extend any more (not_found).
+        $stored = $this->find($share->getId());
+        if (!$stored instanceof SecureShare) {
+            return false;
         }
+        $share->refreshFrom($stored);
 
         return true;
     }
