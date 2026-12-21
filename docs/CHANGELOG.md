@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Table of contents
 
 - [[Unreleased]](#unreleased)
+- [[2.5.3] - 2026-12-21](#253---2026-12-21)
 - [[2.5.2] - 2026-12-21](#252---2026-12-21)
 - [[2.5.1] - 2026-12-18](#251---2026-12-18)
 - [[2.5.0] - 2026-12-18](#250---2026-12-18)
@@ -83,6 +84,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.5.3] - 2026-12-21
+
 ### Fixed
 
 - **Client API: a request path with percent-encoded characters is recognised like the plain one.** The listener compared
@@ -91,6 +94,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lacked the API's headers (`Cache-Control: no-store, private`, `Pragma`, `X-Content-Type-Options: nosniff`,
   `Referrer-Policy`, `X-Request-Id`). The listener now goes by the matched route and, without one, by the path decoded
   once. The token, scope, context and budget checks were applied in both cases.
+
+[2.5.3]: https://github.com/nowo-tech/YopassBundle/releases/tag/v2.5.3
 
 ## [2.5.2] - 2026-12-21
 
@@ -1675,7 +1680,7 @@ First stable release of **Yopass Bundle**.
 - Symfony ^7.4 || ^8.0
 - Doctrine ORM ^2.15 || ^3.0 (or MongoDB ODM / custom repository)
 
-[Unreleased]: https://github.com/nowo-tech/YopassBundle/compare/v2.5.2...HEAD
+[Unreleased]: https://github.com/nowo-tech/YopassBundle/compare/v2.5.3...HEAD
 [1.3.0]: https://github.com/nowo-tech/YopassBundle/compare/v1.2.8...v1.3.0
 [1.2.8]: https://github.com/nowo-tech/YopassBundle/compare/v1.2.7...v1.2.8
 [1.2.7]: https://github.com/nowo-tech/YopassBundle/compare/v1.2.6...v1.2.7

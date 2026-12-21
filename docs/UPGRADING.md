@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 2.5.3](#to-253)
 - [To 2.5.2](#to-252)
 - [To 2.5.1](#to-251)
 - [To 2.5.0](#to-250)
@@ -139,6 +140,14 @@
   - [Public links](#public-links)
 
 ## Unreleased
+
+## To 2.5.3
+
+From **2.5.2**:
+
+```bash
+composer update nowo-tech/yopass-bundle
+```
 
 No configuration or schema change and no breaking API change. The client API's own error bodies and headers now also
 apply to request paths with percent-encoded characters.
