@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\YopassBundle\Tests\Integration\Mongo;
 
+use Closure;
 use DateTimeImmutable;
 use Doctrine\Common\EventManager;
 use Doctrine\ODM\MongoDB\Configuration;
@@ -11,7 +12,12 @@ use Doctrine\ODM\MongoDB\DocumentManager;
 use Doctrine\ODM\MongoDB\Events;
 use Doctrine\ODM\MongoDB\Mapping\Driver\AttributeDriver;
 use Doctrine\Persistence\ManagerRegistry;
+use MongoDB\BSON\UTCDateTime;
 use MongoDB\Client;
+use MongoDB\Driver\Monitoring\CommandFailedEvent;
+use MongoDB\Driver\Monitoring\CommandStartedEvent;
+use MongoDB\Driver\Monitoring\CommandSubscriber;
+use MongoDB\Driver\Monitoring\CommandSucceededEvent;
 use Nowo\YopassBundle\Creator\CreatorClassPolicy;
 use Nowo\YopassBundle\Creator\DoctrineCreatorReferenceResolver;
 use Nowo\YopassBundle\Doctrine\SecureShareDocumentMetadataListener;
@@ -343,6 +349,93 @@ final class DoctrineMongoShareRepositoryIntegrationTest extends TestCase
             self::fail('A deleted share was extended.');
         } catch (ShareExtendException $refused) {
             self::assertSame('not_found', $refused->errorCode);
+        }
+        self::assertNull($this->repository->find(self::ID));
+    }
+
+    /**
+     * 2.5.2 (ZMU-L2): both limits are requested and another worker changes one of them between the load and the write:
+     * the extension is refused and neither limit is stored (before, the raise was committed on its own, with no event).
+     */
+    public function testARefusedExtensionLeavesNoRaiseBehind(): void
+    {
+        $collection = $this->client->selectCollection($this->database, 'yopass_secure_shares');
+        $this->save($this->newShare(new DateTimeImmutable('+1 hour'), 3));
+
+        foreach (['expiration_not_extended' => ['30 days', 3], 'max_reads_not_increased' => ['1 hour', 5]] as $reason => [$otherExpiry, $otherMaxReads]) {
+            $collection->updateOne(['_id' => self::ID], ['$set' => ['expiresAt' => new UTCDateTime(new DateTimeImmutable('+1 hour')), 'maxReads' => 3, 'readsLeft' => 3]]);
+            $this->dm->clear();
+            $loaded = $this->repository->find(self::ID);
+            self::assertInstanceOf(SecureShare::class, $loaded);
+
+            $expiresAt = new UTCDateTime(new DateTimeImmutable('+' . $otherExpiry));
+            $collection->updateOne(['_id' => self::ID], ['$set' => ['expiresAt' => $expiresAt, 'maxReads' => $otherMaxReads, 'readsLeft' => $otherMaxReads]]);
+
+            $events     = 0;
+            $dispatcher = new EventDispatcher();
+            $dispatcher->addListener(YopassEvents::SHARE_EXTENDED, static function () use (&$events): void {
+                ++$events;
+            });
+            try {
+                (new ShareExtender($this->repository, DefaultShareOptions::get(), null, $dispatcher))->extend($loaded, '24h', 10);
+                self::fail('A share changed meanwhile was extended.');
+            } catch (ShareExtendException $refused) {
+                self::assertSame($reason, $refused->errorCode);
+            }
+
+            $raw = $collection->findOne(['_id' => self::ID]);
+            self::assertNotNull($raw);
+            self::assertSame([$otherMaxReads, $otherMaxReads, (string) $expiresAt], [$raw['maxReads'], $raw['readsLeft'], (string) $raw['expiresAt']], $reason);
+            self::assertSame(0, $events);
+        }
+
+        $current = $this->repository->find(self::ID);
+        self::assertInstanceOf(SecureShare::class, $current);
+        self::assertFalse($this->repository->extendLimits($current, 5, new DateTimeImmutable('+2 days')), 'Not a raise.');
+    }
+
+    /**
+     * 2.5.2 (ZNX-I1): another worker deletes the share right after the conditional update, before it is read again:
+     * refused as not found (before, the refresh threw).
+     */
+    public function testAShareDeletedRightAfterTheWriteIsNotFound(): void
+    {
+        $this->save($this->newShare(new DateTimeImmutable('+1 hour'), 3));
+        $loaded = $this->repository->find(self::ID);
+        self::assertInstanceOf(SecureShare::class, $loaded);
+
+        $delete = function (): void {
+            $this->client->selectCollection($this->database, 'yopass_secure_shares')->deleteOne(['_id' => self::ID]);
+        };
+        $subscriber = new class($delete) implements CommandSubscriber {
+            public function __construct(private readonly Closure $afterUpdate)
+            {
+            }
+
+            public function commandStarted(CommandStartedEvent $event): void
+            {
+            }
+
+            public function commandSucceeded(CommandSucceededEvent $event): void
+            {
+                if ($event->getCommandName() === 'update') {
+                    ($this->afterUpdate)();
+                }
+            }
+
+            public function commandFailed(CommandFailedEvent $event): void
+            {
+            }
+        };
+        $manager = $this->dm->getClient()->getManager();
+        $manager->addSubscriber($subscriber);
+        try {
+            (new ShareExtender($this->repository, DefaultShareOptions::get()))->extend($loaded, '24h', 10);
+            self::fail('A deleted share was extended.');
+        } catch (ShareExtendException $refused) {
+            self::assertSame('not_found', $refused->errorCode);
+        } finally {
+            $manager->removeSubscriber($subscriber);
         }
         self::assertNull($this->repository->find(self::ID));
     }

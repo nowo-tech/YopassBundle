@@ -7,7 +7,9 @@ namespace Nowo\YopassBundle\Tests\Unit\Service;
 use DateTimeImmutable;
 use DateTimeZone;
 use Nowo\YopassBundle\Entity\SecureShare;
+use Nowo\YopassBundle\Event\YopassEvents;
 use Nowo\YopassBundle\Exception\ShareExtendException;
+use Nowo\YopassBundle\Repository\LimitsExtendingShareRepositoryInterface;
 use Nowo\YopassBundle\Repository\MaxReadsRaisingShareRepositoryInterface;
 use Nowo\YopassBundle\Repository\ShareRepositoryInterface;
 use Nowo\YopassBundle\Service\ShareExtender;
@@ -15,6 +17,9 @@ use Nowo\YopassBundle\Tests\Stub\TestUser;
 use Nowo\YopassBundle\Tests\Support\DefaultShareOptions;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
+use Symfony\Component\EventDispatcher\EventDispatcher;
+
+use function date_default_timezone_get;
 
 final class ShareExtenderTest extends TestCase
 {
@@ -111,6 +116,54 @@ final class ShareExtenderTest extends TestCase
         (new ShareExtender($repository, DefaultShareOptions::get()))->extend($share, null, 10);
     }
 
+    /**
+     * 2.5.2 (ZMU-L2): both limits go through one write when the repository can do it; a single limit keeps its own.
+     */
+    public function testBothLimitsAreOneWriteWhenTheRepositorySupportsIt(): void
+    {
+        $share      = $this->share();
+        $repository = $this->createMockForIntersectionOfInterfaces([ShareRepositoryInterface::class, LimitsExtendingShareRepositoryInterface::class]);
+        $repository->expects(self::once())->method('extendLimits')->with($share, 10, new DateTimeImmutable('2026-07-28 12:00:00'))->willReturn(true);
+        $repository->expects(self::once())->method('raiseMaxReads')->with($share, 3)->willReturn(true);
+        $repository->expects(self::never())->method('extendExpiration');
+        $repository->expects(self::exactly(2))->method('persist')->with($share);
+        $repository->expects(self::exactly(2))->method('flush');
+        $events = 0;
+
+        $share->setExpiresAt(new DateTimeImmutable('2026-07-27 11:00:00'));
+        $extender = new ShareExtender($repository, DefaultShareOptions::get(), new MockClock('2026-07-27 12:00:00', date_default_timezone_get()), $this->countingDispatcher($events));
+        $extender->extend($share, '24h', 10);
+        $extender->extend($share, null, 3);
+
+        self::assertSame(2, $events);
+    }
+
+    /**
+     * 2.5.2 (ZMU-L2): a refused write of both limits names the limit that changed meanwhile and dispatches no event.
+     */
+    public function testARefusedWriteOfBothLimitsNamesTheReason(): void
+    {
+        $raised = $this->share();
+        $raised->setMaxReads(3);
+        $revoked = $this->share();
+        $revoked->revoke();
+        foreach ([[$this->share(), 'expiration_not_extended'], [$raised, 'max_reads_not_increased'], [$revoked, 'revoked'], [null, 'not_found']] as [$stored, $reason]) {
+            $repository = $this->createMockForIntersectionOfInterfaces([ShareRepositoryInterface::class, LimitsExtendingShareRepositoryInterface::class]);
+            $repository->method('extendLimits')->willReturn(false);
+            $repository->method('find')->willReturn($stored);
+            $repository->expects(self::never())->method('raiseMaxReads');
+            $repository->expects(self::never())->method('flush');
+            $events = 0;
+            try {
+                (new ShareExtender($repository, DefaultShareOptions::get(), null, $this->countingDispatcher($events)))->extend($this->share(), '24h', 10);
+                self::fail('Nothing was written, yet the extension succeeded.');
+            } catch (ShareExtendException $refused) {
+                self::assertSame($reason, $refused->errorCode);
+            }
+            self::assertSame(0, $events);
+        }
+    }
+
     public function testExtendRequiresAtLeastOneChange(): void
     {
         $share = $this->share();
@@ -163,6 +216,16 @@ final class ShareExtenderTest extends TestCase
         $this->expectExceptionMessage('max_reads_not_increased');
 
         (new ShareExtender($this->repositoryWithShare($share), DefaultShareOptions::get()))->extend($share, null, 3);
+    }
+
+    private function countingDispatcher(int &$events): EventDispatcher
+    {
+        $dispatcher = new EventDispatcher();
+        $dispatcher->addListener(YopassEvents::SHARE_EXTENDED, static function () use (&$events): void {
+            ++$events;
+        });
+
+        return $dispatcher;
     }
 
     private function share(): SecureShare

@@ -449,10 +449,13 @@ drops any row in the other state, so an override that ignores the state shows sh
 bundle's ORM and MongoDB repositories filter by state in the query (`StateFilteringShareRepositoryInterface`); a
 custom repository without that interface is scanned in pages of 50, at most `ShareLister::STATE_SCAN_CAP` (200 since
 2.5.1; 1000 in 2.5.0) shares, newest first, and the filtered answer then covers those shares only: implement the
-interface to page in the query with an exact total. Since 2.5.1 every scanned share that is not returned is detached
-from the Doctrine manager that holds it (when one does), so the scan never keeps every loaded ciphertext in the host's
-identity map, and the first scan of a worker logs a `notice` naming the repository class and recommending the
-interface.
+interface to page in the query with an exact total. Since 2.5.1 a scanned share that is not returned is detached from
+the ORM entity manager that maps shares (when one does), so one scan leaves at most the returned page of ciphertexts in
+the host's identity map. Since 2.5.2 a share with pending changes, or one the application still references, stays in
+that manager; any other share an earlier request left there is let go before the scan, so without a kernel reset the
+list shows current states and the identity map does not grow from page to page. A share the application keeps only
+through a `WeakMap` or `WeakReference` is not kept by a list. Also, the first scan of a worker logs a `notice` naming
+the repository class and recommending the interface.
 
 `ShareDeleteAllEvent::getSubject()` (default: the viewer) is what `ShareRepositoryInterface::removeAllByCreator()`
 receives. Only the viewer or another instance of `nowo_yopass.user_class` is accepted as subject (same rule for

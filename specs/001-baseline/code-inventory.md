@@ -237,6 +237,7 @@ This file proves that **every production source artifact** under `src/` is refer
 | Source file | Spec section | Requirement IDs |
 | --- | --- | --- |
 | `Repository/ExpirationExtendingShareRepositoryInterface.php` | Optional conditional expiration update that only moves forward | FR-DB-004 |
+| `Repository/LimitsExtendingShareRepositoryInterface.php` | Optional single conditional write of both limits, for a storage without a write unit | FR-DB-004 |
 | `Repository/MaxReadsRaisingShareRepositoryInterface.php` | Optional atomic raise of max reads (`reads_left = reads_left + delta`) | FR-REPO-003 |
 | `Service/ShareConsumedNotifier.php` | Dispatches `SHARE_CONSUMED` after a stored read; a throwing listener is logged and ignored | FR-SHARE-009 |
 | `Service/ShareDeleter.php` | Deletes one share or all of a viewer's shares and dispatches the events | FR-SHARE-010 |

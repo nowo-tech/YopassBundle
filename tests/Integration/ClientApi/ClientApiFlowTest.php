@@ -20,6 +20,7 @@ use Nowo\YopassBundle\Repository\ShareRepositoryInterface;
 use Nowo\YopassBundle\Service\ShareRetentionPurger;
 use Nowo\YopassBundle\Tests\Support\ClientApi\QueryCounter;
 use Nowo\YopassBundle\Tests\Support\SecretCapturingLogger;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -39,6 +40,8 @@ use const SODIUM_BASE64_VARIANT_ORIGINAL;
  */
 final class ClientApiFlowTest extends ClientApiKernelTestCase
 {
+    use ClockSensitiveTrait;
+
     public function testOptionsDescribeWhatThePrincipalMayDoInThisContext(): void
     {
         $this->boot();
@@ -117,6 +120,8 @@ final class ClientApiFlowTest extends ClientApiKernelTestCase
 
     public function testCreateStoresTheCanonicalEnvelopeAndAnswersTheRow(): void
     {
+        // One instant for the stored expiration and the row: on a second boundary the row also offered `24h`.
+        self::mockTime();
         $this->boot();
         $events = &$this->recordEvents();
 
@@ -244,6 +249,8 @@ final class ClientApiFlowTest extends ClientApiKernelTestCase
 
     public function testExtendRevokeAndDelete(): void
     {
+        // One instant for the stored expiration and the row: on a second boundary the row still offered `7d`.
+        self::mockTime();
         $this->boot();
         $events = &$this->recordEvents();
         $row    = $this->create(extra: ['max_reads' => 1]);

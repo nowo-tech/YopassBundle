@@ -82,6 +82,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `LimitsExtendingShareRepositoryInterface`, an optional repository capability (`extendLimits()`): the max reads raise
+  and the new expiration in one conditional write, for a storage without the bundle's write unit. The MongoDB
+  repository implements it; existing custom repositories keep working unchanged.
+
+### Fixed
+
+- **The state scan of a custom repository never drops the application's pending changes** (ZMU-L1). `ShareLister`
+  detached every scanned share it did not return, also one the application had loaded into the same entity manager
+  earlier and changed without flushing yet, so that change was lost. Only shares the scan itself loaded are detached
+  now, and shares an earlier request left in the manager when they have no pending change and the application no longer
+  references them: without a kernel reset the list keeps showing current states and the identity map stays bounded. A
+  Doctrine manager other than an ORM entity manager is left untouched.
+- **MongoDB: a refused extension leaves no raise behind** (ZMU-L2). When max reads and expiration were extended
+  together and another worker changed the share in between, the raise could be stored while the extension answered
+  `409` and `share_extended` was not dispatched. Both limits are now one conditional `updateOne`: both are stored, or
+  neither. A share deleted right after that write answers `404` instead of an error.
+
+### Changed
+
+- Tests only: two client API tests compared the offered expiry options across a second boundary of the real clock and failed now
+  and then; they now run on a mock clock.
+
 ## [2.5.1] - 2026-12-18
 
 ### Changed
