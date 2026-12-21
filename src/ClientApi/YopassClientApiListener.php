@@ -13,6 +13,7 @@ use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 use function is_string;
+use function rawurldecode;
 use function str_starts_with;
 
 use const JSON_UNESCAPED_SLASHES;
@@ -95,11 +96,16 @@ final readonly class YopassClientApiListener
     }
 
     /**
-     * Whether the request is under the API prefix.
+     * Whether the request is the API's: one of its routes matched, or the path, decoded once as the router decodes it,
+     * is under the API prefix (a path no route matched, and a host's own route there).
      */
     public function isApi(Request $request): bool
     {
-        $path = $request->getPathInfo();
+        $route = $request->attributes->get('_route');
+        if (is_string($route) && str_starts_with($route, YopassClientApiRouteLoader::NAME_PREFIX)) {
+            return true;
+        }
+        $path = rawurldecode($request->getPathInfo());
 
         return $path === $this->pathPrefix || str_starts_with($path, $this->pathPrefix . '/');
     }

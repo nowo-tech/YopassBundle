@@ -140,6 +140,12 @@
 
 ## Unreleased
 
+No configuration or schema change and no breaking API change. The client API's own error bodies and headers now also
+apply to request paths with percent-encoded characters.
+
+`YopassClientRequest::$path`, which your principal resolver receives, is still the path as sent
+(`Request::getPathInfo()`). Compare `rawurldecode($request->path)` if your resolver decides anything by it.
+
 ## To 2.5.2
 
 From **2.5.1**:
