@@ -6379,16 +6379,16 @@
         },
         {
             "name": "doctrine/mongodb-odm-bundle",
-            "version": "5.6.2",
+            "version": "5.6.3",
             "source": {
                 "type": "git",
                 "url": "https://github.com/doctrine/DoctrineMongoDBBundle.git",
-                "reference": "708d562b61e2d2516f23b8e9db25b9180dace3bc"
+                "reference": "d0b69b43e37f3cd957d7b2b5564f61a73d77ce25"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/doctrine/DoctrineMongoDBBundle/zipball/708d562b61e2d2516f23b8e9db25b9180dace3bc",
-                "reference": "708d562b61e2d2516f23b8e9db25b9180dace3bc",
+                "url": "https://api.github.com/repos/doctrine/DoctrineMongoDBBundle/zipball/d0b69b43e37f3cd957d7b2b5564f61a73d77ce25",
+                "reference": "d0b69b43e37f3cd957d7b2b5564f61a73d77ce25",
                 "shasum": ""
             },
             "require": {
@@ -6461,9 +6461,9 @@
             ],
             "support": {
                 "issues": "https://github.com/doctrine/DoctrineMongoDBBundle/issues",
-                "source": "https://github.com/doctrine/DoctrineMongoDBBundle/tree/5.6.2"
+                "source": "https://github.com/doctrine/DoctrineMongoDBBundle/tree/5.6.3"
             },
-            "time": "2026-12-01T09:26:34+00:00"
+            "time": "2026-12-18T15:44:31+00:00"
         },
         {
             "name": "egulias/email-validator",
