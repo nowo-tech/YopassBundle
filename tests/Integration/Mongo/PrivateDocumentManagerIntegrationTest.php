@@ -49,6 +49,7 @@ use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\Event\TerminateEvent;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 
+use function array_filter;
 use function bin2hex;
 use function dirname;
 use function extension_loaded;
@@ -56,6 +57,7 @@ use function getenv;
 use function is_array;
 use function is_dir;
 use function is_string;
+use function method_exists;
 use function mkdir;
 use function random_bytes;
 use function str_repeat;
@@ -127,7 +129,7 @@ final class PrivateDocumentManagerIntegrationTest extends TestCase
         self::assertTrue($this->host->getUnitOfWork()->isDocumentScheduled($pending), 'the application\'s unit of work is untouched');
         self::assertTrue($this->host->isOpen());
         self::assertTrue($this->host->contains($this->creator), 'the application\'s manager is never cleared');
-        self::assertArrayNotHasKey(SecureShareDocument::class, $this->host->getUnitOfWork()->getIdentityMap(), 'the share lives in the private manager only');
+        self::assertArrayNotHasKey(SecureShareDocument::class, $this->identityMap($this->host), 'the share lives in the private manager only');
         self::assertTrue($this->own->get()->contains($this->own->get()->find(SecureShareDocument::class, $share->getId())));
 
         // The application flushes its own change itself.
@@ -264,7 +266,7 @@ final class PrivateDocumentManagerIntegrationTest extends TestCase
 
         self::assertFalse($own->isCreated(), 'kernel.terminate dropped the private manager');
         self::assertSame([['level' => 'warning', 'message' => 'Discarding {count} unflushed Yopass share change(s) at a unit-of-work boundary.', 'context' => ['count' => 1]]], $logger->records);
-        self::assertSame(0, $first->getUnitOfWork()->size(), 'the dropped manager holds no share');
+        self::assertSame([], array_filter($this->identityMap($first)), 'the dropped manager holds no share');
 
         // Request 2 (same process, no services resetter): a fresh manager, the unflushed change is never written.
         $request = $this->startRequest($subscriber, $stack, $kernel);
@@ -402,6 +404,18 @@ final class PrivateDocumentManagerIntegrationTest extends TestCase
 
         $this->expectExceptionObject(new LogicException('nowo_yopass: the private document manager has no source manager for its filters.'));
         $private->getFilterCollection();
+    }
+
+    /**
+     * The documents a manager holds: ODM 2.18 moved the identity map from the unit of work to the document registry.
+     *
+     * @return array<string, array<string, object>>
+     */
+    private function identityMap(DocumentManager $manager): array
+    {
+        return method_exists($manager, 'getDocumentRegistry')
+            ? $manager->getDocumentRegistry()->getIdentityMap()
+            : $manager->getUnitOfWork()->getIdentityMap();
     }
 
     private function tenant(string $tenant): void
