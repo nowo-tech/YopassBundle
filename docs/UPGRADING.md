@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 2.5.4](#to-254)
 - [To 2.5.3](#to-253)
 - [To 2.5.2](#to-252)
 - [To 2.5.1](#to-251)
@@ -140,6 +141,14 @@
   - [Public links](#public-links)
 
 ## Unreleased
+
+## To 2.5.4
+
+From **2.5.3**:
+
+```bash
+composer update nowo-tech/yopass-bundle
+```
 
 From **2.5.3**: `composer update nowo-tech/yopass-bundle`. No configuration or schema change and no API change. An old
 share link with the key in its query string is now also redirected when its path has percent-encoded characters
