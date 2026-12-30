@@ -172,7 +172,8 @@ The stories are those of [`docs/SPEC-DRIVEN-DEVELOPMENT.md`](../../docs/SPEC-DRI
 ## Assumptions
 
 - The host application authenticates the creators and decides who may use the manage pages.
-- PHP has `ext-sodium`, and Doctrine ORM stores the shares unless the MongoDB mapping is used.
+- PHP has `ext-sodium`.
+- Shares are stored by Doctrine ORM (the default), by the MongoDB mapping or, with `database.driver: custom`, by the `ShareRepositoryInterface` service of the host application.
 - The recipient's browser runs the bundled JavaScript.
 
 ## Success Criteria
