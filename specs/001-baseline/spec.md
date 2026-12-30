@@ -66,6 +66,7 @@ Per SDD US-01–US-04: create share with `#key`, public reveal, owner revoke/ext
 
 - **FR-SHARE-009**: `ShareConsumedNotifier` dispatches `SHARE_CONSUMED` only after a read was stored; a throwing listener is logged (share id and class) and ignored.
 - **FR-SHARE-010**: `ShareDeleter` and `ShareRevoker` delete or revoke from the manage UI and dispatch the lifecycle events with metadata only.
+- **FR-SHARE-011** (2.4.2): where a read is committed without a write unit, `CommittedReadFollowUp` runs the work that follows it; a failure is logged as a warning (short share reference and exception class only) and the reader still receives the ciphertext.
 - **FR-REPO-003**: A repository may implement `MaxReadsRaisingShareRepositoryInterface` to raise max reads atomically (`reads_left = reads_left + delta`) so concurrent reads are never given back.
 - **FR-RET-002**: `RelativeInterval` parses `shares.expiration_options` and `shares.retention.max_age` relative modifiers (plain terms, negation, seconds, retention cutoff).
 

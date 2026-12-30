@@ -10,6 +10,7 @@ extending a share while it is read, a retried request, two workers purging. This
 - [Write paths](#write-paths)
 - [Conflict codes](#conflict-codes)
 - [Host options](#host-options)
+- [Client API (2.5.0)](#client-api-250)
 - [Entity managers and worker mode](#entity-managers-and-worker-mode)
 - [Tests](#tests)
 - [Residual risks](#residual-risks)
