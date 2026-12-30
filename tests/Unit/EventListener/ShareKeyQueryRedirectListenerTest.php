@@ -78,17 +78,21 @@ final class ShareKeyQueryRedirectListenerTest extends TestCase
     /**
      * @return iterable<string, array{string}>
      */
-    public static function encodedPaths(): iterable
+    public static function spellings(): iterable
     {
         yield 'letter of the fixed part' => ['/shar%65/' . self::SHARE_ID];
         yield 'two letters of the fixed part' => ['/sh%61r%65/' . self::SHARE_ID];
         yield 'every letter of the fixed part' => ['/%73%68%61%72%65/' . self::SHARE_ID];
         yield 'hyphen of the id' => ['/share/00000000%2D0000-4000-8000-000000000001'];
         yield 'slash before the id' => ['/share%2F' . self::SHARE_ID];
+        yield 'slash at the end' => ['/share/' . self::SHARE_ID . '/'];
+        yield 'two slashes at the end' => ['/share/' . self::SHARE_ID . '//'];
+        yield 'encoded slash at the end' => ['/share/' . self::SHARE_ID . '%2F'];
+        yield 'encoded letter and slash at the end' => ['/shar%65/' . self::SHARE_ID . '/'];
     }
 
-    #[DataProvider('encodedPaths')]
-    public function testRecognisesAnEncodedPathAndKeepsItAsSent(string $path): void
+    #[DataProvider('spellings')]
+    public function testRecognisesEverySpellingOfThePathAndKeepsItAsSent(string $path): void
     {
         $response = $this->dispatch(Request::create($path . '?utm=mail&decrypt_key=REDACTED-TEST-KEY'))->getResponse();
 
@@ -117,6 +121,9 @@ final class ShareKeyQueryRedirectListenerTest extends TestCase
         yield 'consume path with GET' => [Request::create('/share/' . self::SHARE_ID . '/consume?decrypt_key=k')];
         yield 'path encoded twice' => [Request::create('/shar%2565/' . self::SHARE_ID . '?decrypt_key=k')];
         yield 'encoded slash inside the id' => [Request::create('/share/abc%2Fdef?decrypt_key=k')];
+        yield 'consume path with a slash at the end' => [Request::create('/share/' . self::SHARE_ID . '/consume/?decrypt_key=k')];
+        yield 'two slashes at the start' => [new Request(['decrypt_key' => 'k'], server: ['REQUEST_URI' => '//share/' . self::SHARE_ID . '?decrypt_key=k'])];
+        yield 'two slashes before the id' => [Request::create('/share//' . self::SHARE_ID . '?decrypt_key=k')];
         yield 'other route' => [Request::create('/login?password=k')];
         yield 'POST on the share page' => [Request::create('/share/' . self::SHARE_ID . '?decrypt_key=k', 'POST')];
     }
@@ -158,6 +165,47 @@ final class ShareKeyQueryRedirectListenerTest extends TestCase
 
         self::assertInstanceOf(RedirectResponse::class, $event->getResponse());
         self::assertSame('/s/abc#decrypt_key=k', $event->getResponse()->getTargetUrl());
+    }
+
+    #[DataProvider('pathsOfARouteWithASlashAtTheEnd')]
+    public function testRecognisesBothFormsOfAPublicPathWithASlashAtTheEnd(string $path): void
+    {
+        $response = $this->dispatchTo('/s/{id}/', Request::create($path . '?decrypt_key=k'))->getResponse();
+
+        self::assertInstanceOf(RedirectResponse::class, $response);
+        self::assertSame($path . '#decrypt_key=k', $response->getTargetUrl());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function pathsOfARouteWithASlashAtTheEnd(): iterable
+    {
+        yield 'as configured' => ['/s/abc/'];
+        yield 'without the slash' => ['/s/abc'];
+    }
+
+    /**
+     * A browser reads a backslash as a slash, so `/\host` in a redirect would leave the application.
+     */
+    public function testTheRedirectNeverLeavesTheHost(): void
+    {
+        $request  = new Request(['decrypt_key' => 'k'], server: ['REQUEST_URI' => '/\\other.example/?decrypt_key=k']);
+        $response = $this->dispatchTo('/{id}', $request)->getResponse();
+
+        self::assertInstanceOf(RedirectResponse::class, $response);
+        self::assertSame('/other.example/#decrypt_key=k', $response->getTargetUrl());
+    }
+
+    private function dispatchTo(string $publicPath, Request $request): RequestEvent
+    {
+        $routes                        = $this->routes();
+        $routes['public_show']['path'] = $publicPath;
+        $event                         = new RequestEvent($this->createMock(HttpKernelInterface::class), $request, HttpKernelInterface::MAIN_REQUEST);
+
+        (new ShareKeyQueryRedirectListener($routes, ''))->onKernelRequest($event);
+
+        return $event;
     }
 
     private function dispatch(Request $request, string $routePrefix = ''): RequestEvent

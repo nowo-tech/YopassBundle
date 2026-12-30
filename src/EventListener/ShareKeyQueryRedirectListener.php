@@ -16,8 +16,10 @@ use Symfony\Component\Routing\Route;
 use function http_build_query;
 use function in_array;
 use function is_string;
+use function ltrim;
 use function preg_match;
 use function rawurldecode;
+use function rtrim;
 use function trim;
 
 use const PHP_QUERY_RFC3986;
@@ -30,7 +32,8 @@ use const PHP_QUERY_RFC3986;
  * its "Matched route" log entry and any controller), and answers `303 See Other` to the same path with
  * the material moved into the URL fragment (`#decrypt_key=…`). The fragment is never sent back to the server, the
  * reveal script reads it, and the key no longer stays in the address bar, the history or any later request.
- * The path is matched decoded once, as the router does, and the redirect keeps it as sent.
+ * The path is matched as the router does: decoded once, and with or without slashes at its end (the router answers
+ * the other form with a redirect of its own, after that log entry). The redirect keeps the path as sent, on this host.
  *
  * The very first request of such a legacy link still reaches the web server / reverse proxy, which may log it; links
  * built by the bundle now use the fragment form directly and never do.
@@ -57,7 +60,7 @@ final readonly class ShareKeyQueryRedirectListener implements EventSubscriberInt
      */
     public function __construct(array $routes, string $routePrefix)
     {
-        $this->publicShowRegex = (new Route($routePrefix . $routes['public_show']['path']))->compile()->getRegex();
+        $this->publicShowRegex = (new Route(rtrim($routePrefix . $routes['public_show']['path'], '/')))->compile()->getRegex();
     }
 
     /**
@@ -85,7 +88,7 @@ final readonly class ShareKeyQueryRedirectListener implements EventSubscriberInt
 
         $material = $this->extractMaterial($request);
 
-        if ($material === null || preg_match($this->publicShowRegex, rawurldecode($request->getPathInfo())) !== 1) {
+        if ($material === null || preg_match($this->publicShowRegex, rtrim(rawurldecode($request->getPathInfo()), '/')) !== 1) {
             return;
         }
 
@@ -95,7 +98,8 @@ final readonly class ShareKeyQueryRedirectListener implements EventSubscriberInt
             unset($query[$param]);
         }
 
-        $location = $request->getBaseUrl() . $request->getPathInfo();
+        // One slash at the start: with two (or a backslash) a browser would read the next segment as a host.
+        $location = '/' . ltrim($request->getBaseUrl() . $request->getPathInfo(), '/\\');
 
         if ($query !== []) {
             $location .= '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);

@@ -86,9 +86,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **A share link with an encoded letter in its path is now handled like the plain one.** An old link that carries the
+- **A share link with an encoded letter in its path or a slash at its end is now handled like the plain one.** An old link that carries the
   key in the query string is answered with the redirect that moves the key to the URL fragment, also when a character of
-  the path is percent-encoded. The redirect keeps the path as sent.
+  the path is percent-encoded or the path ends in slashes. The redirect keeps the path as sent and always stays on the
+  same host.
 
 ## [2.5.3] - 2026-12-21
 
