@@ -50,6 +50,8 @@ nowo_yopass:
     type: nowo_yopass
 ```
 
+Set a path prefix with `nowo_yopass.web_ui.path_prefix`, not with `prefix:` on this route import. The listener that redirects old `?decrypt_key=` links (also `?key=` / `?password=`) to the URL fragment form builds its path from `web_ui.path_prefix` and `routes.public_show.path` only: it does not see a prefix set on the import, so with one those links are not redirected.
+
 ## Doctrine schema
 
 Configure `user_class` and `table_prefix`, then update schema:

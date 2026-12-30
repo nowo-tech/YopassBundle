@@ -30,7 +30,14 @@ Per SDD US-01–US-04: create share with `#key`, public reveal, owner revoke/ext
 
 ### Share lifecycle
 
-- **FR-SHARE-001–008**: Create, retrieve, list, extend shares; Stimulus controllers for create/reveal/manage flows; share URL/key helpers.
+- **FR-SHARE-001**: Shares are created, retrieved, listed and extended.
+- **FR-SHARE-002**: `ShareRetriever` returns the encrypted payload and consumes a read; decryption happens in the browser.
+- **FR-SHARE-003**: `ShareLister` loads the shares of the manage list and dispatches events so the application can change the query and filter the results.
+- **FR-SHARE-004**: `ShareExtender` extends the expiration and the read limit of a share and refuses revoked shares, invalid options and changes that change nothing.
+- **FR-SHARE-005**: The create Stimulus controller encrypts the content in the browser before the form is sent.
+- **FR-SHARE-006**: The created Stimulus controller shows the short link, the key and, only when `sharing.allow_embed_in_url` is true, the one-click link with the key in the URL fragment.
+- **FR-SHARE-007**: The manage preview Stimulus controller lets the creator preview a share and extend its limits without consuming a read.
+- **FR-SHARE-008**: `yopass-share-url.ts` builds share links with the key in the URL fragment and still reads the older query-string form.
 - **FR-CRYPT-002**: Browser `yopass-crypto.ts` E2E encrypt/decrypt (server stores ciphertext only).
 - **FR-SEC-001 / FR-SEC-002**: Access checker and public endpoint rate limiter. The limiter MUST receive `cache.app` (and `logger`) as optional references resolved on the merged container, never via `has()` inside the extension (isolated container); `PublicRateLimitCachePass` MUST warn when `public_rate_limit.enabled` is true and `cache.app` is missing.
 - **FR-AUDIT-001**: Access logging via `ShareAccessLogger`.
@@ -115,6 +122,23 @@ Per SDD US-01–US-04: create share with `#key`, public reveal, owner revoke/ext
 - **FR-RUNTIME-001** (2.3.0, REQ-RUNTIME-004): `Settings\YopassConfigProviderInterface` serves the runtime setting `list_page_size` (asked on every use, worker-safe); `ConfiguredYopassConfigProvider` (default) reads the bundle configuration, `InstanceSettingsYopassConfigProvider` reads the `yopass` Instance Settings section (`runtime_settings.source: instance_settings`), `YopassConfig` validates and clamps every value, and `YopassSettings` declares every setting with its env-only flag.
 
 ---
+
+### Requirements used by the code inventory
+
+- **FR-BUNDLE-001**: `YopassBundle` registers the extension and the compiler passes of the bundle.
+- **FR-CFG-001**: `Configuration` defines the `nowo_yopass` configuration tree.
+- **FR-CFG-002**: `YopassExtension` turns the configuration into parameters and services.
+- **FR-DI-001**: `Resources/config/services.yaml` wires the bundle services; controllers are registered explicitly.
+- **FR-DI-002**: Compiler passes wire the configured file handler and let application templates override the bundle templates.
+- **FR-CLI-004**: `PurgeOldSharesCommand` deletes shares older than the configured retention age.
+- **FR-CRYPT-001**: `ShareEncryptionService` builds ciphertext envelopes in the browser format for tests.
+- **FR-DTO-001**: `ShareCreateData` carries the metadata of a share encrypted in the browser and resolves its expiration.
+- **FR-ERR-001**: `ShareExtendException` reports a rejected extension.
+- **FR-SVC-001**: `ShareFileHandlerInterface` enables file payloads when a file handler is configured.
+- **FR-UTIL-001**: `UserIdResolver` and the `Uuid` value object support ownership checks and share ids.
+- **FR-VIEW-005**: The manage templates render the share list and the "share created" page.
+- **FR-VIEW-006**: The public reveal template renders the page that decrypts a share in the browser.
+- **FR-I18N-004**: The `NowoYopassBundle` message catalogues cover en, es, fr, de, it, nl and pt.
 
 ## Success Criteria
 
