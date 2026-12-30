@@ -75,6 +75,28 @@ final class ShareKeyQueryRedirectListenerTest extends TestCase
         );
     }
 
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function encodedPaths(): iterable
+    {
+        yield 'letter of the fixed part' => ['/shar%65/' . self::SHARE_ID];
+        yield 'two letters of the fixed part' => ['/sh%61r%65/' . self::SHARE_ID];
+        yield 'every letter of the fixed part' => ['/%73%68%61%72%65/' . self::SHARE_ID];
+        yield 'hyphen of the id' => ['/share/00000000%2D0000-4000-8000-000000000001'];
+        yield 'slash before the id' => ['/share%2F' . self::SHARE_ID];
+    }
+
+    #[DataProvider('encodedPaths')]
+    public function testRecognisesAnEncodedPathAndKeepsItAsSent(string $path): void
+    {
+        $response = $this->dispatch(Request::create($path . '?utm=mail&decrypt_key=REDACTED-TEST-KEY'))->getResponse();
+
+        self::assertInstanceOf(RedirectResponse::class, $response);
+        self::assertSame(Response::HTTP_SEE_OTHER, $response->getStatusCode());
+        self::assertSame($path . '?utm=mail#decrypt_key=REDACTED-TEST-KEY', $response->getTargetUrl());
+    }
+
     public function testRedirectsHeadRequests(): void
     {
         $event = $this->dispatch(Request::create('/share/' . self::SHARE_ID . '?decrypt_key=k', 'HEAD'));
@@ -93,6 +115,8 @@ final class ShareKeyQueryRedirectListenerTest extends TestCase
         yield 'array key value' => [Request::create('/share/' . self::SHARE_ID . '?decrypt_key[]=x')];
         yield 'consume endpoint' => [Request::create('/share/' . self::SHARE_ID . '/consume?decrypt_key=k', 'POST')];
         yield 'consume path with GET' => [Request::create('/share/' . self::SHARE_ID . '/consume?decrypt_key=k')];
+        yield 'path encoded twice' => [Request::create('/shar%2565/' . self::SHARE_ID . '?decrypt_key=k')];
+        yield 'encoded slash inside the id' => [Request::create('/share/abc%2Fdef?decrypt_key=k')];
         yield 'other route' => [Request::create('/login?password=k')];
         yield 'POST on the share page' => [Request::create('/share/' . self::SHARE_ID . '?decrypt_key=k', 'POST')];
     }

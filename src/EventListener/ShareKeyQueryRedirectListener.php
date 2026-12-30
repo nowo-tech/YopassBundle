@@ -17,6 +17,7 @@ use function http_build_query;
 use function in_array;
 use function is_string;
 use function preg_match;
+use function rawurldecode;
 use function trim;
 
 use const PHP_QUERY_RFC3986;
@@ -29,6 +30,7 @@ use const PHP_QUERY_RFC3986;
  * its "Matched route" log entry and any controller), and answers `303 See Other` to the same path with
  * the material moved into the URL fragment (`#decrypt_key=…`). The fragment is never sent back to the server, the
  * reveal script reads it, and the key no longer stays in the address bar, the history or any later request.
+ * The path is matched decoded once, as the router does, and the redirect keeps it as sent.
  *
  * The very first request of such a legacy link still reaches the web server / reverse proxy, which may log it; links
  * built by the bundle now use the fragment form directly and never do.
@@ -83,7 +85,7 @@ final readonly class ShareKeyQueryRedirectListener implements EventSubscriberInt
 
         $material = $this->extractMaterial($request);
 
-        if ($material === null || preg_match($this->publicShowRegex, $request->getPathInfo()) !== 1) {
+        if ($material === null || preg_match($this->publicShowRegex, rawurldecode($request->getPathInfo())) !== 1) {
             return;
         }
 

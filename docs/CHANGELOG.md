@@ -84,6 +84,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A share link with an encoded letter in its path is now handled like the plain one.** An old link that carries the
+  key in the query string is answered with the redirect that moves the key to the URL fragment, also when a character of
+  the path is percent-encoded. The redirect keeps the path as sent.
+
 ## [2.5.3] - 2026-12-21
 
 ### Fixed
