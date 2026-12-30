@@ -5,7 +5,7 @@
 | Version | Supported                                          |
 | ------- | -------------------------------------------------- |
 | 2.x     | ✅                                                 |
-| 1.x     | security fixes (Moderate+) until 6 months after 2.0.0 |
+| 1.x     | security fixes (Moderate+) until 2027-05-21, six months after 2.0.0 |
 
 ## Reporting a Vulnerability
 
