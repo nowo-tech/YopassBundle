@@ -2,9 +2,9 @@
 
 **Baseline spec**: [`spec.md`](spec.md)  
 **Package**: `nowo-tech/yopass-bundle`  
-**Last audited**: 2026-12-18 (2.5.0: client API, +35 files, re-verified 206/206; 2.4.0: re-verified 171/171, runtime settings `Settings/*` mapped (2.3.0, REQ-RUNTIME-004); 2.2.0 (2026-11-25): re-verified 165/165, console banner quiet switch; 2.1.1 id-based ports, private document manager, host-commit relay; 2026-11-16: creator mapping, private entity manager, events, hardening listeners, UiKit pages; audit: `git ls-files src | grep -v '\.test\.ts$' | wc -l` → 153; 2026-11-19: +4 concurrency units, REQ-RUNTIME-003)
+**Last audited**: 2026-12-30 (2.5.3: +2 units and the Vitest files listed, 226/226); 2026-12-18 (2.5.0: client API, +35 files, re-verified 206/206; 2.4.0: re-verified 171/171, runtime settings `Settings/*` mapped (2.3.0, REQ-RUNTIME-004); 2.2.0 (2026-11-25): re-verified 165/165, console banner quiet switch; 2.1.1 id-based ports, private document manager, host-commit relay; 2026-11-16: creator mapping, private entity manager, events, hardening listeners, UiKit pages; audit: `git ls-files src | grep -v '\.test\.ts$' | wc -l` → 153; 2026-11-19: +4 concurrency units, REQ-RUNTIME-003)
 
-This file proves that **every production source artifact** under `src/` is referenced by the baseline specification. Test-only files under `tests/` and `*.test.ts` under `src/` are out of Packagist scope. Built assets under `Resources/public/` are documented as Vite/build outputs.
+This file proves that **every production source artifact** under `src/` is referenced by the baseline specification. Test-only files under `tests/` are out of Packagist scope. Built assets under `Resources/public/` are documented as Vite/build outputs.
 
 ## Bundle & DI
 
@@ -244,6 +244,7 @@ This file proves that **every production source artifact** under `src/` is refer
 | `Service/ShareRevoker.php` | Revokes a share and dispatches `SHARE_REVOKED` | FR-SHARE-010 |
 | `Service/ShareListRouteResolver.php` | Resolves the list page and carries it through action forms as an HMAC-signed token | FR-UI-013 |
 | `Support/RelativeInterval.php` | Expiration and retention interval helpers (PHP relative modifiers) | FR-RET-002 |
+| `Service/CommittedReadFollowUp.php` | Follow-up of a committed read | FR-SHARE-011 |
 
 ## UiKit page contract
 
@@ -358,6 +359,31 @@ Spec: [`../002-client-api/spec.md`](../002-client-api/spec.md).
 | `Resources/assets/src/yopass-password.ts` | Password white space and minimum length (web) | Q-YC-15, Q-YC-16 |
 | `Resources/config/doctrine/shares_and_access_log/ClientIdempotencyRecord.orm.xml` | XML mapping of the idempotency record | FR-YC-065 |
 | `Resources/config/doctrine/shares_only/ClientIdempotencyRecord.orm.xml` | XML mapping of the idempotency record | FR-YC-065 |
+| `Repository/StateFilteringShareRepositoryInterface.php` | State filter in the query | FR-YC-041 |
+
+## Vitest tests
+
+Co-located test files; test code, not shipped behaviour.
+
+| Source file | Spec section | Requirement IDs |
+| --- | --- | --- |
+| `Resources/assets/src/logger.test.ts` | Vitest tests | FR-UI-012 |
+| `Resources/assets/src/logger-once.test.ts` | Vitest tests | FR-UI-012 |
+| `Resources/assets/src/logger-quiet.test.ts` | Vitest tests | FR-UI-012 |
+| `Resources/assets/src/share-reveal-controller.test.ts` | Vitest tests | FR-PUB-002 |
+| `Resources/assets/src/visibility.test.ts` | Vitest tests | FR-UI-017 |
+| `Resources/assets/src/yopass.test.ts` | Vitest tests | FR-UI-010 |
+| `Resources/assets/src/yopass-create-controller.test.ts` | Vitest tests | FR-SHARE-005 |
+| `Resources/assets/src/yopass-create-controller-async.test.ts` | Vitest tests | FR-SHARE-005 |
+| `Resources/assets/src/yopass-created-controller.test.ts` | Vitest tests | FR-SHARE-006 |
+| `Resources/assets/src/yopass-crypto.test.ts` | Vitest tests | FR-CRYPT-002 |
+| `Resources/assets/src/yopass-manage-preview-controller.test.ts` | Vitest tests | FR-SHARE-007 |
+| `Resources/assets/src/yopass-navigation.test.ts` | Vitest tests | FR-UI-017 |
+| `Resources/assets/src/yopass-password.test.ts` | Vitest tests | Q-YC-15, Q-YC-16 |
+| `Resources/assets/src/yopass-share-keys.test.ts` | Vitest tests | FR-CRYPT-002 |
+| `Resources/assets/src/yopass-share-url.test.ts` | Vitest tests | FR-SHARE-008 |
+| `Resources/assets/src/yopass-toast.test.ts` | Vitest tests | FR-UI-017 |
+| `Resources/assets/src/yopass-vectors.test.ts` | Vitest tests | FR-CRYPT-002 |
 
 ## Coverage summary
 
@@ -370,7 +396,7 @@ Spec: [`../002-client-api/spec.md`](../002-client-api/spec.md).
 | Forms | 1 |
 | Domain models | 3 |
 | Application services | 17 |
-| Security | 6 |
+| Security | 7 |
 | Routing | 1 |
 | Persistence integration | 3 |
 | Support utilities | 2 |
@@ -385,13 +411,14 @@ Spec: [`../002-client-api/spec.md`](../002-client-api/spec.md).
 | Lifecycle and list events | 10 |
 | HTTP hardening listeners | 4 |
 | Browser-only forms | 5 |
-| Services and support (lifecycle, retention, intervals) | 7 |
+| Services and support (lifecycle, retention, intervals) | 9 |
 | UiKit page contract | 5 |
 | Doctrine XML mappings | 3 |
 | Frontend helpers, styles and templates | 17 |
 | Id-based ports and private document manager (2.1) | 16 |
 | Runtime settings (2.3) | 6 |
-| Client API (2.5) | 35 |
-| **Total** | **206** |
+| Client API (2.5) | 36 |
+| Vitest tests | 17 |
+| **Total** | **226** |
 
-Audit: `git ls-files src | grep -v '\.test\.ts$' | wc -l` → 206 (co-located `*.test.ts` Vitest files excluded).
+Audit: `git ls-files src | wc -l` → 226 (co-located `*.test.ts` Vitest files included).

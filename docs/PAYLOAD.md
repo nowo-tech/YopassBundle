@@ -12,6 +12,20 @@ A client that follows this document (in any language: the reference client is wr
 the bundle's reveal page opens exactly as if the web page had created them. The server never receives the key, the
 password or the plaintext.
 
+## Table of contents
+
+- [1. Layers](#1-layers)
+- [2. Primitives (libsodium names)](#2-primitives-libsodium-names)
+- [3. Plaintext and its JSON](#3-plaintext-and-its-json)
+- [4. Box](#4-box)
+- [5. Encodings, field by field](#5-encodings-field-by-field)
+- [6. Envelope](#6-envelope)
+- [7. Key mode](#7-key-mode)
+- [8. Password mode](#8-password-mode)
+- [9. Decrypting](#9-decrypting)
+- [10. Test vectors](#10-test-vectors)
+  - [Reproducing](#reproducing)
+
 ## 1. Layers
 
 ```

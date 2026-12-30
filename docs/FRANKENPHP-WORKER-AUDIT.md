@@ -14,6 +14,7 @@
 - [Execution model assumed](#execution-model-assumed)
 - [Summary](#summary)
 - [Services reviewed](#services-reviewed)
+  - [Client API (2.5.0)](#client-api-250)
 - [Findings](#findings)
   - [W-01 — Correctness depends on Doctrine resetting the managers (Medium)](#w-01--correctness-depends-on-doctrine-resetting-the-managers-medium)
   - [W-02 — Rate limiter effectiveness depends on the `cache.app` adapter (Low)](#w-02--rate-limiter-effectiveness-depends-on-the-cacheapp-adapter-low)

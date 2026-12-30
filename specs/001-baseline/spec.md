@@ -66,6 +66,7 @@ Per SDD US-01–US-04: create share with `#key`, public reveal, owner revoke/ext
 
 - **FR-SHARE-009**: `ShareConsumedNotifier` dispatches `SHARE_CONSUMED` only after a read was stored; a throwing listener is logged (share id and class) and ignored.
 - **FR-SHARE-010**: `ShareDeleter` and `ShareRevoker` delete or revoke from the manage UI and dispatch the lifecycle events with metadata only.
+- **FR-SHARE-011** (2.4.2): where a read is committed without a write unit, `CommittedReadFollowUp` runs the work that follows it; a failure is logged as a warning (short share reference and exception class only) and the reader still receives the ciphertext.
 - **FR-REPO-003**: A repository may implement `MaxReadsRaisingShareRepositoryInterface` to raise max reads atomically (`reads_left = reads_left + delta`) so concurrent reads are never given back.
 - **FR-RET-002**: `RelativeInterval` parses `shares.expiration_options` and `shares.retention.max_age` relative modifiers (plain terms, negation, seconds, retention cutoff).
 
@@ -117,7 +118,7 @@ Per SDD US-01–US-04: create share with `#key`, public reveal, owner revoke/ext
 
 ## Success Criteria
 
-- **SC-001**: 100% of production files in `src/` appear in [`code-inventory.md`](code-inventory.md) with requirement IDs (171/171 mapped on 2.4.0, 2026-12-17; the 14 co-located `*.test.ts` Vitest files are excluded).
+- **SC-001**: 100% of production files in `src/` appear in [`code-inventory.md`](code-inventory.md) with requirement IDs (226/226 mapped on 2.5.3, 2026-12-30; the co-located `*.test.ts` Vitest files are included).
 - **SC-002**: Configuration keys in `docs/CONFIGURATION.md` match `Configuration.php`.
 - **SC-003**: `composer qa` / `make release-check` pass in CI (PHPUnit, PHPStan, Vitest where applicable).
 - **SC-004**: No Packagist-visible behavior change without spec, inventory, and test updates.

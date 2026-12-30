@@ -89,7 +89,6 @@ The screenshots at the top of this README come from this demo (fake demo text on
 - [Installation](docs/INSTALLATION.md)
 - [Configuration](docs/CONFIGURATION.md)
 - [Usage](docs/USAGE.md) — [Standard Symfony host](docs/USAGE.md#standard-symfony-host) and [DDD / hexagonal host](docs/USAGE.md#using-it-from-a-ddd--hexagonal-application) (id-based ports `ShareCommandsInterface` / `ShareQueryInterface` / `ShareAccessGuardInterface` since 2.1)
-- [Templates (UiKit page contract)](docs/TEMPLATES.md)
 - [Contributing](docs/CONTRIBUTING.md)
 - [Code of Conduct](CODE_OF_CONDUCT.md)
 - [Changelog](docs/CHANGELOG.md)
@@ -103,6 +102,7 @@ The screenshots at the top of this README come from this demo (fake demo text on
 ### Additional documentation
 
 - [PSR evaluation (REQ-CS-007)](docs/PSR.md)
+- [Templates (UiKit page contract)](docs/TEMPLATES.md)
 - [GitHub Actions CI requirements](docs/GITHUB_CI.md)
 - [Share list and access events](docs/examples/AccessControl.md)
 - [Demo with FrankenPHP](docs/DEMO-FRANKENPHP.md)
@@ -125,8 +125,8 @@ make release-check     # Full pre-release chain
 
 | Language | Coverage | Gate |
 |----------|----------|------|
-| PHP | 100.00% (statements 3979/3979) | `make coverage-check` (100%) |
-| TypeScript | 98.97% (lines 870/879; branches 94.83%) | `vitest.config.ts` thresholds (≥ 90% lines / statements / functions / branches) |
+| PHP | 100.00% (statements 5300/5300) | `make coverage-check` (100%) |
+| TypeScript | 98.76% (lines 957/969; branches 94.32%) | `vitest.config.ts` thresholds (≥ 90% lines / statements / functions / branches) |
 | Python | N/A | — |
 
 ## License

@@ -141,6 +141,10 @@
 
 ## Unreleased
 
+From **2.5.3**: `composer update nowo-tech/yopass-bundle`. No configuration or schema change and no API change. An old
+share link with the key in its query string is now also redirected when its path has percent-encoded characters
+or ends in slashes.
+
 ## To 2.5.3
 
 From **2.5.2**:
