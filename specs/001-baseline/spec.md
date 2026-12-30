@@ -22,7 +22,23 @@ Symfony bundle for **Yopass-style E2E encrypted secret sharing**: client-side en
 
 ## User Scenarios & Testing
 
-Per SDD US-01–US-04: create share with `#key`, public reveal, owner revoke/extend, integrator route and access configuration.
+The stories are those of [`docs/SPEC-DRIVEN-DEVELOPMENT.md`](../../docs/SPEC-DRIVEN-DEVELOPMENT.md#user-stories).
+
+### US-01 — Create a share (P1)
+
+**Given** a user that the access checker allows, **When** they submit the create form, **Then** the browser encrypts the content before it is sent, the server stores ciphertext only, and the user gets the link and the key (a one-click link with the key in the URL fragment only when `sharing.allow_embed_in_url` is true).
+
+### US-02 — Reveal a share (P1)
+
+**Given** a share that is not expired or revoked and has reads left, **When** the recipient opens the link and reveals it with the key, **Then** a read is consumed and the browser decrypts the content.
+
+### US-03 — Revoke a share (P2)
+
+**Given** a share that the user created, **When** they revoke it before it expires, **Then** it can no longer be read.
+
+### US-04 — Integrate the bundle (P2)
+
+**Given** route, table prefix and access settings in the configuration, **When** the application boots, **Then** the routes, the tables and the access rules follow them.
 
 ---
 
@@ -139,6 +155,25 @@ Per SDD US-01–US-04: create share with `#key`, public reveal, owner revoke/ext
 - **FR-VIEW-005**: The manage templates render the share list and the "share created" page.
 - **FR-VIEW-006**: The public reveal template renders the page that decrypts a share in the browser.
 - **FR-I18N-004**: The `NowoYopassBundle` message catalogues cover en, es, fr, de, it, nl and pt.
+
+## Key entities
+
+- **`SecureShare`** (or `SecureShareDocument` with MongoDB): one encrypted share with its expiry, read limit and creator.
+- **`ShareAccessLog`**: one access log entry of a share.
+- **`ClientIdempotencyRecord`**: the stored answer of a client API write that carried an `Idempotency-Key`.
+
+## Non-goals
+
+- Server-side decryption or key escrow: the server never receives the decryption key.
+- A built-in team or grant ACL: the host application implements it through share events and the access checker.
+- A file storage backend: the host application provides the `file_handler` service.
+- The `demo/` trees: illustrative only.
+
+## Assumptions
+
+- The host application authenticates the creators and decides who may use the manage pages.
+- PHP has `ext-sodium`, and Doctrine ORM stores the shares unless the MongoDB mapping is used.
+- The recipient's browser runs the bundled JavaScript.
 
 ## Success Criteria
 
